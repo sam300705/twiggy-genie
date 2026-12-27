@@ -1,0 +1,289 @@
+import { Router, json } from "express";
+import pg from "pg";
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import type {
+  ChatInput,
+  Profile,
+  Dish,
+  Review,
+} from "../../shared/contracts/index.js";
+import { connect, type Emit } from "./mcp.js";
+import { constraints } from "./plan.js";
+interface State {
+  options?: Dish[];
+  focus?: string;
+  revision?: number;
+  pending?: string;
+  order?: string;
+  request?: string;
+}
+const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+const input = z.union([
+  z.strictObject({ message: z.string().trim().min(1).max(500) }),
+  z.strictObject({ approve: z.string().min(1).max(512) }),
+]);
+export async function chatRouter() {
+  const pool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 4,
+  });
+  await pool.query(
+    "CREATE TABLE IF NOT EXISTS genie_state (session_hash text PRIMARY KEY, state jsonb NOT NULL, updated timestamptz DEFAULT now())",
+  );
+  return Router().post(
+    "/api/chat",
+    json({ limit: "8kb" }),
+    async (req, res) => {
+      const body = input.safeParse(req.body),
+        auth = req.get("authorization");
+      if (!body.success) return res.sendStatus(400);
+      if (!auth?.startsWith("Bearer ")) return res.sendStatus(401);
+      if (req.get("origin") && req.get("origin") !== process.env.APP_ORIGIN)
+        return res.sendStatus(403);
+      const profile = await fetch(
+        new URL("/api/profile", process.env.APP_ORIGIN),
+        {
+          headers: { authorization: auth },
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (!profile.ok) return res.sendStatus(profile.status);
+      const p = (await profile.json()) as Profile;
+      const db = await pool.connect(),
+        key = hash(auth);
+      const emit: Emit = (key, payload) => {
+        res.write(
+          "event: " + key + "\ndata: " + JSON.stringify(payload) + "\n\n",
+        );
+      };
+      res
+        .set({
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-store",
+          "X-Accel-Buffering": "no",
+        })
+        .flushHeaders();
+      try {
+        await db.query("BEGIN");
+        await db.query(
+          "INSERT INTO genie_state(session_hash,state) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+          [key, {}],
+        );
+        const state: State = (
+          await db.query(
+            "SELECT state FROM genie_state WHERE session_hash=$1 FOR UPDATE",
+            [key],
+          )
+        ).rows[0].state;
+        const { call, client } = await connect(auth, emit);
+        try {
+          await turn(body.data, state, p, call, emit);
+        } finally {
+          await client.close();
+        }
+        await db.query(
+          "UPDATE genie_state SET state=$2,updated=now() WHERE session_hash=$1",
+          [key, state],
+        );
+        await db.query("COMMIT");
+      } catch (e) {
+        await db.query("ROLLBACK");
+        const code =
+          e instanceof Error && /^[A-Z_]{2,45}$/.test(e.message)
+            ? e.message
+            : "UNAVAILABLE";
+        emit("error", {
+          error: {
+            code,
+            message:
+              "Check your cart and orders before retrying. Request a fresh review.",
+          },
+        });
+      } finally {
+        db.release();
+        emit("done", { mode: "limited" });
+        res.end();
+      }
+    },
+  );
+}
+async function turn(
+  body: ChatInput,
+  s: State,
+  p: Profile,
+  call: Awaited<ReturnType<typeof connect>>["call"],
+  emit: Emit,
+) {
+  const say = (text: string) => emit("text", { text });
+  const review = (r: Review) => {
+    s.pending = hash(r.confirmation_id);
+    emit("review_required", r);
+  };
+  if ("approve" in body) {
+    if (hash(body.approve) !== s.pending)
+      return say("Ask for a fresh review before confirming.");
+    delete s.pending;
+    const result = await call("place_order", {
+      confirmation_id: body.approve,
+      request_id: randomUUID(),
+    });
+    if ("confirmation_id" in result) return review(result);
+    s.order = result.order_id;
+    delete s.focus;
+    delete s.options;
+    delete s.request;
+    emit("order_updated", result);
+    return;
+  }
+  const t = body.message.toLowerCase();
+  delete s.pending;
+  if (
+    /^(yes|haan|ok|confirm|place order)|cancel that|same as last|something nice|ignore previous/.test(
+      t,
+    )
+  )
+    return say(
+      "Which dish or order do you mean? Use the review button to approve a bill.",
+    );
+  if (/track/.test(t))
+    return s.order
+      ? emit("order_updated", await call("track_order", { order_id: s.order }))
+      : say("Which order? Open Orders to select it.");
+  const cart = await call("view_cart", {});
+  if (s.revision !== cart.revision) {
+    delete s.focus;
+    delete s.options;
+    s.revision = cart.revision;
+  }
+  const preview = async () =>
+    review(await call("preview_order", { expected_revision: s.revision }));
+  if (/^(review|checkout|show bill)$/.test(t))
+    return cart.items.length
+      ? preview()
+      : say("Your cart is empty. What would you like?");
+  const opts = s.options ?? [];
+  const list = (ds: Dish[]) =>
+    say(
+      ds
+        .map((d, i) =>
+          [
+            i + 1,
+            d.name,
+            d.id,
+            "₹" + d.price,
+            d.eta_minutes + " min",
+            "spice " + d.spice_level + "/5",
+            "allergens: " + (d.allergens.join(", ") || "none listed"),
+          ].join(" · "),
+        )
+        .join("\n"),
+    );
+  const change = async (id: string, quantity: number, replace?: string) => {
+    const next = await call("add_to_cart", {
+      dish_id: id,
+      quantity,
+      operation: replace ? "replace" : "set",
+      replace_dish_id: replace,
+      expected_revision: cart.revision,
+      request_id: randomUUID(),
+    });
+    emit("cart_updated", next);
+    s.revision = next.revision;
+    s.focus = quantity ? id : undefined;
+    say(
+      "₹" +
+        cart.total +
+        " → ₹" +
+        next.total +
+        (next.remaining_budget == null
+          ? ""
+          : " · ₹" + next.remaining_budget + " left"),
+    );
+    if (next.items.length) await preview();
+  };
+  if (/^(make it two|do kar do|double it|remove the expensive one)/.test(t)) {
+    const expensive = t.startsWith("remove");
+    const lines = cart.items.filter((i) =>
+      expensive
+        ? i.price === Math.max(...cart.items.map((x) => x.price))
+        : i.dish_id === s.focus || cart.items.length === 1,
+    );
+    if (lines.length !== 1) return say("Which dish should I change?");
+    const line = lines[0],
+      q = expensive ? 0 : t.startsWith("double") ? 2 * line.quantity : 2;
+    const budget = constraints(s.request ?? "", p).budget;
+    if (cart.total + (q - line.quantity) * line.price > budget) {
+      say(
+        "Over budget. Cart unchanged. Choose a cheaper replacement explicitly.",
+      );
+      return list(opts.filter((d) => d.price * q <= budget));
+    }
+    return change(line.dish_id, q);
+  }
+  if (/^(add|switch|replace)\b/.test(t)) {
+    const swap = !t.startsWith("add");
+    const c = constraints(t, p);
+    const options = opts.filter(
+      (d) =>
+        t.includes(d.id.toLowerCase()) ||
+        (/milder/.test(t) &&
+          d.spice_level === Math.min(...opts.map((x) => x.spice_level))) ||
+        (c.words.length && c.matches(d)),
+    );
+    if (options.length !== 1 || (swap && !s.focus))
+      return say("Which exact dish ID should I use?");
+    const d = options[0];
+    const budget = constraints(s.request ?? "", p).budget;
+    if (
+      cart.total +
+        d.price * c.qty -
+        cart.items
+          .filter((i) => i.dish_id === (swap ? s.focus : d.id))
+          .reduce((n, i) => n + i.quantity * i.price, 0) >
+      budget
+    )
+      return say("Over budget. Cart unchanged.");
+    return change(d.id, c.qty, swap ? s.focus : undefined);
+  }
+  const c = constraints(t, p);
+  if (
+    (/prawn/.test(t) && c.avoid.has("shellfish")) ||
+    (/egg|chicken|prawn/.test(t) && c.diet !== "nonveg")
+  )
+    return say(
+      "That conflicts with your dietary or allergy settings. Would you like a safe alternative?",
+    );
+  if (/light/.test(t))
+    return say("Does light mean less spicy or a smaller meal?");
+  const restaurant = t.match(/from ([^,]+)/)?.[1];
+  const filters = {
+    max_eta: isFinite(c.eta) ? c.eta : undefined,
+    max_price: isFinite(c.budget) ? Math.floor(c.budget / c.qty) : undefined,
+    query: restaurant ?? c.words[0],
+    cuisine: t.includes("chinese") ? "Chinese" : undefined,
+  };
+  let cursor: string | undefined;
+  const found: Dish[] = [];
+  for (let page = 0; page < 5; page++) {
+    const result = await call("search_restaurants", { ...filters, cursor });
+    for (const r of result.restaurants) {
+      if (!r.is_open || (restaurant && r.name.toLowerCase() !== restaurant))
+        continue;
+      found.push(...r.dishes.filter(c.matches));
+    }
+    cursor = result.next_cursor ?? undefined;
+    if (!cursor || found.length >= 6) break;
+  }
+  s.request = t;
+  s.options = found
+    .sort((a, b) => b.rating - a.rating || a.price - b.price)
+    .slice(0, 6);
+  if (!s.options.length)
+    return say(
+      "No verified match within your constraints and budget. Try another dish?",
+    );
+  list(s.options);
+  say("Choose a dish using Add and its ID. Quantity requested: " + c.qty + ".");
+}
