@@ -29,6 +29,8 @@ function filters(req: Request) {
 }
 export async function createApp(): Promise<Express> {
   const app = express();
+  // On Vercel only, trust the nearest forwarding hop, never an arbitrary chain.
+  if (process.env.VERCEL === "1") app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(["/api", "/mcp"], (req, res, next) => {
     res.set("Cache-Control", "no-store");
