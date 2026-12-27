@@ -224,6 +224,22 @@ async function execute(
   if (expected !== undefined && expected !== revision)
     fail("CART_CHANGED", "Refresh cart", 409);
   if (change) {
+    if (
+      change.operation === "replace" &&
+      change.replace_dish_id &&
+      change.dish_id &&
+      lines.has(change.replace_dish_id)
+    ) {
+      const pair = await catalog(db, null, undefined, [
+        change.replace_dish_id,
+        change.dish_id,
+      ]);
+      if (pair.length === 2 && pair[0].r.id !== pair[1].r.id)
+        fail(
+          "RESTAURANT_CONFLICT",
+          "Clear the cart explicitly before switching restaurants",
+        );
+    }
     edit(lines, change);
     revision++;
     if (!lines.size) p.budget = u.profile.budget;

@@ -30,20 +30,22 @@ function filters(req: Request) {
 export async function createApp(): Promise<Express> {
   const app = express();
   app.disable("x-powered-by");
-  app.use(
-    ["/api", "/mcp"],
-    (req, res, next) => {
-      res.set("Cache-Control", "no-store");
-      const origin = req.get("origin");
-      if (
-        origin &&
-        origin !== (process.env.APP_ORIGIN || "http://localhost:3000")
-      )
-        fail("ORIGIN_DENIED", "Untrusted origin", 403);
-      next();
-    },
-    express.json({ limit: "64kb" }),
-  );
+  app.use(["/api", "/mcp"], (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const origin = req.get("origin");
+    if (
+      origin &&
+      origin !== (process.env.APP_ORIGIN || "http://localhost:3000")
+    )
+      fail("ORIGIN_DENIED", "Untrusted origin", 403);
+    next();
+  });
+  // Leave the Captain's chat endpoint to its smaller streaming-router limit.
+  const parse = express.json({ limit: "64kb" });
+  app.use(["/api", "/mcp"], (req, res, next) => {
+    if (/^\/chat\/?$/i.test(req.path)) return next();
+    parse(req, res, next);
+  });
   app.post("/mcp", mcp);
   app.all("/mcp", (_req, res) => {
     res.set("Allow", "POST").sendStatus(405);
@@ -63,15 +65,20 @@ export async function createApp(): Promise<Express> {
       res.status(503).json({ ok: false });
     }
   });
-  const limit = rateLimit({
+  const loginLimit = rateLimit({
     windowMs: 60000,
-    limit: 60,
+    limit: 20,
+    message: { error: { code: "RATE_LIMIT", message: "Try again later" } },
+  });
+  const evalLimit = rateLimit({
+    windowMs: 60000,
+    limit: 120,
     message: { error: { code: "RATE_LIMIT", message: "Try again later" } },
   });
   for (const mode of ["signup", "login", "eval"] as const)
     api.post(
       mode === "eval" ? "/eval/token" : "/auth/" + mode,
-      limit,
+      mode === "eval" ? evalLimit : loginLimit,
       async (req, res) => {
         res.json(await issue(mode, req.body));
       },
@@ -135,11 +142,19 @@ export async function createApp(): Promise<Express> {
   api.get("/cart", route("view_cart"));
   api.patch(
     "/cart/items/:dishId",
-    route("add_to_cart", (r) => ({
-      operation: "set",
-      ...r.body,
-      dish_id: r.params.dishId,
-    })),
+    route("add_to_cart", (r) => {
+      if (
+        !r.body ||
+        Array.isArray(r.body) ||
+        (r.body.dish_id !== undefined && r.body.dish_id !== r.params.dishId)
+      )
+        fail("INVALID_INPUT", "Supply an edit for the dish in the path");
+      return {
+        operation: "set",
+        ...r.body,
+        dish_id: r.params.dishId,
+      };
+    }),
   );
   api.post(
     "/orders/preview",
