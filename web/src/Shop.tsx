@@ -70,6 +70,7 @@ export function Shop({
   const [draft, write] = useState("");
   const [turns, log] = useState<Turn[]>([]);
   const locked = useRef(false);
+  const retryCatalog = useRef<(() => Promise<void>) | undefined>(undefined);
   const last = useRef<Cart | undefined>(undefined);
   const bottom = useRef<HTMLDivElement>(null);
   const [browse, tab] = useState(false);
@@ -98,6 +99,7 @@ export function Shop({
   async function run(action: () => Promise<void>, reconcile = false) {
     if (locked.current) return;
     locked.current = true;
+    retryCatalog.current = undefined;
     loading(true);
     report("");
     try {
@@ -178,6 +180,11 @@ export function Shop({
   async function chat(input: ChatInput) {
     preview(undefined);
     tab(false);
+    // A message can change session filters even if its response is interrupted.
+    if ("message" in input) {
+      show(undefined);
+      menu(undefined);
+    }
     const turn: Turn = {
       question: "message" in input ? input.message : "Approved this bill",
       text: "",
@@ -243,6 +250,17 @@ export function Shop({
       write(message);
       run(() => chat({ message }), true);
     }
+  }
+  // Only read-only catalog requests can be replayed by Refresh.
+  function loadCatalog(read: () => Promise<void>) {
+    run(async () => {
+      try {
+        await read();
+      } catch (error) {
+        retryCatalog.current = read;
+        throw error;
+      }
+    });
   }
   async function discover(q: string, cursor?: string) {
     const data = await api.json<Results>(
@@ -332,7 +350,15 @@ export function Shop({
   const warning = (error || (uncertain && !busy)) && (
     <div role="alert">
       {error || "Check orders before trying again."}
-      <button onClick={() => run(boot)}>Refresh</button>
+      <button
+        onClick={() => {
+          if (browse && !panel && retryCatalog.current)
+            loadCatalog(retryCatalog.current);
+          else run(boot);
+        }}
+      >
+        Refresh
+      </button>
     </div>
   );
   const links = (
@@ -381,9 +407,10 @@ export function Shop({
             </button>
             <button
               aria-pressed={browse}
+              disabled={busy}
               onClick={() => {
                 tab(true);
-                if (!results) run(() => discover(query));
+                if (!results) loadCatalog(() => discover(query));
               }}
             >
               <Search />
@@ -401,7 +428,7 @@ export function Shop({
                   className="bar"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    run(() => discover(query));
+                    loadCatalog(() => discover(query));
                   }}
                 >
                   <input
@@ -447,7 +474,7 @@ export function Shop({
                           key={r.id}
                           r={r}
                           menu={() =>
-                            run(async () => {
+                            loadCatalog(async () => {
                               const { dishes } = await api.json<
                                 Tools["get_menu"][1]
                               >("restaurants/" + r.id + "/menu");
@@ -460,7 +487,9 @@ export function Shop({
                     {results?.next_cursor && (
                       <button
                         onClick={() =>
-                          run(() => discover(query, results.next_cursor!))
+                          loadCatalog(() =>
+                            discover(query, results.next_cursor!),
+                          )
                         }
                       >
                         More restaurants
@@ -582,8 +611,10 @@ export function Shop({
                     }}
                   />
                 ))
+              ) : busy ? (
+                <p role="status">Loading orders…</p>
               ) : (
-                <p>No orders yet.</p>
+                !error && <p>No orders yet.</p>
               ))}
             {panel === "Review order" &&
               (review && cart ? (
