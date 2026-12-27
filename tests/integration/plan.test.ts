@@ -59,3 +59,21 @@ it("combines allergen lists and multiple monetary limits independently of minute
   expect(nextLimits({ diet: "jain" }, "veg dinner")).toEqual({ diet: "jain" });
   expect(nextLimits({}, "non-veg under 25 minutes")).toEqual({});
 });
+
+it("recognizes allergy statements and Hinglish exclusions across turns", () => {
+  const first = nextLimits({}, "soya allergy, milk and egg free please");
+  expect(first.allergens).toEqual(["dairy", "egg", "soy"]);
+  expect(
+    nextLimits(first, "peanuts mat daalna, bina gluten ke").allergens,
+  ).toEqual(["dairy", "egg", "gluten", "peanut", "soy"]);
+  expect(nextLimits({}, "egg fried rice")).toEqual({});
+});
+it("separates serving counts from delivery time and spoken budgets", () => {
+  const request = constraints(
+    "add two dosas within 25 minutes, budget of Rs. 450",
+    p,
+  );
+  expect([request.qty, request.eta, request.budget]).toEqual([2, 25, 450]);
+  expect(constraints("rice for 300 rupees", p).qty).toBe(1);
+  expect(constraints("rice for 300 rupees", p).budget).toBe(300);
+});

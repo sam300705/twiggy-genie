@@ -5,7 +5,10 @@ export function constraints(text: string, p: Profile) {
     .replace(/(\d),(?=\d)/g, "$1")
     .replace(/\bnon[ -]?(?:veg|vegetarian)\b/g, "nonveg")
     .replace(/tree[ -]nuts?/g, "tree_nut")
-    .replace(/\bsoya\b/g, "soy");
+    .replace(/\bsoya\b/g, "soy")
+    .replace(/\bmilk\b/g, "dairy")
+    .replace(/\b(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rs)\b/g, "₹$1")
+    .replace(/\bbudget (?:of|is)\s+/g, "budget ");
   const caps = Array.from(
     t
       .replace(/\d+\s*min\w*/g, "")
@@ -16,10 +19,14 @@ export function constraints(text: string, p: Profile) {
   );
   const budget = Math.min(...caps, p.budget ?? Infinity);
   const eta = Number(t.match(/(\d+)\s*min/)?.[1] ?? Infinity);
-  const qty = Number(
-    t.match(/(?:order|add|get|for)\s+(\d+)/)?.[1] ??
-      (/for two|two specials/.test(t) ? 2 : 1),
-  );
+  const count = t.match(
+    /\b(?:order|add|get|for|switch to|replace with)\s+(\d+|one|two|three|four)\b(?!\s*min)/,
+  )?.[1];
+  const qty = count
+    ? /^\d/.test(count)
+      ? Number(count)
+      : ["", "one", "two", "three", "four"].indexOf(count)
+    : 1;
   const diet: Profile["diet"] =
     p.diet === "jain" || /jain/.test(t)
       ? "jain"
@@ -29,8 +36,9 @@ export function constraints(text: string, p: Profile) {
   const avoid = new Set(p.allergens);
   // Consume only named exclusions so "no egg" isn't interpreted as an egg order.
   const allergen = "(?:dairy|soy|peanuts?|tree_nut|shellfish|gluten|eggs?)";
+  const list = String.raw`\b${allergen}\b(?:\s*(?:,\s*(?:and\s+)?|and\s+|or\s+|&\s*)${allergen}\b)*`;
   const named = new RegExp(
-    String.raw`\b(?:no|without|allergic to|avoid|exclude|excluding)\s+${allergen}\b(?:\s*(?:,\s*(?:and\s+)?|and\s+|or\s+|&\s*)${allergen}\b)*|\b${allergen}[ -]free\b`,
+    String.raw`\b(?:no|without|allergic to|avoid|exclude|excluding|bina)\s+${list}|${list}(?:[ -]free|\s+allerg(?:y|ies)|\s+mat (?:dalna|daalna))\b`,
     "g",
   );
   const food = t.replace(named, (clause) => {
@@ -40,9 +48,14 @@ export function constraints(text: string, p: Profile) {
   });
   const words = (
     food.match(
-      /\b(?:chicken|paneer|biryani|biryanis|egg|fried|rice|prawn|curry|dosa|pizza|burger|specials?|idli|dal|naan|pasta|thali)\b/g,
+      /\b(?:chicken|paneer|biryani|biryanis|egg|fried|rice|prawn|curry|dosas?|pizza|burger|specials?|idli|dal|naan|pasta|thali)\b/g,
     ) ?? []
-  ).map((w) => w.replace(/biryanis/, "biryani").replace(/specials/, "special"));
+  ).map((w) =>
+    w
+      .replace(/dosas/, "dosa")
+      .replace(/biryanis/, "biryani")
+      .replace(/specials/, "special"),
+  );
   function safe(d: Dish) {
     return (
       d.eligible &&

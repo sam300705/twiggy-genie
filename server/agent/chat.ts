@@ -242,15 +242,22 @@ async function turn(
   if (/^(add|switch|replace)\b/.test(t)) {
     const swap = !t.startsWith("add");
     const c = constraints(t, p);
-    const options = opts.filter(
-      (d) =>
-        t.includes(d.id.toLowerCase()) ||
-        (/milder/.test(t) &&
-          d.spice_level === Math.min(...opts.map((x) => x.spice_level))) ||
-        (c.words.length && c.matches(d)),
-    );
-    if (options.length !== 1 || (swap && !s.focus))
-      return say("Which exact dish ID should I use?");
+    // A malformed or unknown ID must never fall back to a name match.
+    const clarify = () => say("Which exact dish ID should I use?");
+    const ids = t.match(/\bd\d\w*/g) ?? [];
+    if (
+      ids.length > 1 ||
+      /\b(?:not|or|instead of|except|maybe|unless|if|but|don't)\b/.test(t)
+    )
+      return clarify();
+    const options = ids.length
+      ? opts.filter((d) => ids[0] === d.id.toLowerCase())
+      : opts.filter((d) =>
+          /milder/.test(t)
+            ? d.spice_level === Math.min(...opts.map((x) => x.spice_level))
+            : c.words.length && c.matches(d),
+        );
+    if (options.length !== 1 || (swap && !s.focus)) return clarify();
     const d = options[0];
     if (!c.safe(d)) return say("That edit conflicts with your constraints.");
     const budget = p.budget ?? Infinity;
@@ -278,8 +285,9 @@ async function turn(
   if (/light/.test(t))
     return say("Does light mean less spicy or a smaller meal?");
   const restaurant =
-    t.match(/\b(?:from|at) ([^,]+?)(?=,| within| under|$)/)?.[1] ??
-    t.match(/\br[0-9]{3}\b/)?.[0];
+    t.match(
+      /\b(?:from|at) ([^,]+?)(?=,| (?:within|under|without|below|excluding|avoid|no|budget)\b|$)/,
+    )?.[1] ?? t.match(/\br[0-9]{3}\b/)?.[0];
   const modelQuery =
     restaurant || c.words.length ? undefined : await suggest(t);
   if (modelQuery) markModel();

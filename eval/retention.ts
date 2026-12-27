@@ -71,6 +71,15 @@ export async function retention(restart: () => Promise<void>) {
     await chat("reset search");
     const picks = await chat("rice at Royal Co 19 under 300");
     assert.match(picks, /D0452/);
+    for (const message of [
+      "add D04520",
+      "add D0452 or D9999",
+      "add D9999 special",
+      "add D0452 but not now",
+    ]) {
+      assert.match(await chat(message), /Which exact dish/);
+    }
+    assert.equal((await a.call("view_cart", {})).revision, 0);
     await chat("show cheaper rice");
     const c = await a.call("add_to_cart", { dish_id: "D0452", quantity: 1 });
     assert.equal(c.remaining_budget, 14);
