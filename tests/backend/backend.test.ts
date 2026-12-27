@@ -30,15 +30,27 @@ const place = (a: string, confirmation_id: string, extra = {}) =>
     .post("/api/orders")
     .set("Authorization", a)
     .send({ confirmation_id, ...extra });
+const schema = "backend_" + randomUUID().replaceAll("-", "");
+let created = false;
 beforeAll(async () => {
   if (!process.env.DATABASE_URL)
     throw Error("Use a disposable PostgreSQL DATABASE_URL");
+  pool.options.options = "-c search_path=" + schema;
+  await pool.query("create schema " + schema);
+  created = true;
+  expect(
+    (await pool.query("select current_schema() as name")).rows[0].name,
+  ).toBe(schema);
   await migrate();
   await migrate();
   await seed();
 }, 20000);
 afterAll(async () => {
-  await pool.end();
+  try {
+    if (created) await pool.query("drop schema " + schema + " cascade");
+  } finally {
+    await pool.end();
+  }
 });
 it("negotiates SDK HTTP and calls all eight tools against committed REST state", async () => {
   const a = await bearer({ budget: 500 });
@@ -386,5 +398,79 @@ it("derives timeline from persisted timestamps across app recreation and enforce
         .set("Authorization", a)
         .send({})
         .expect(409);
+  }
+});
+it("rechecks catalog under lock and rolls back rejected placement", async () => {
+  const a = await bearer();
+  await add(a).expect(200);
+  const id = (await review(a)).body.confirmation_id;
+  try {
+    await pool.query("update dishes set paise=paise+1 where id='D0455'");
+    expect((await place(a, id).expect(409)).body.error.code).toBe(
+      "CART_CHANGED",
+    );
+    await pool.query(
+      "update restaurants set data=jsonb_set(data,'{is_open}','false') where id='R019'",
+    );
+    for (const response of [
+      await add(a),
+      await review(a),
+      await place(a, id),
+    ]) {
+      expect(response.status).toBe(422);
+      expect(response.body.error.code).toBe("CLOSED");
+      expect(response.body.error.recovery).toContain("Eligible standalone");
+    }
+    expect(
+      (await api.get("/api/cart").set("Authorization", a)).body,
+    ).toMatchObject({ revision: 1, total: 286.01, eligible: false });
+    expect(
+      (
+        await pool.query("select used from previews where digest=$1", [
+          digest(id),
+        ])
+      ).rows[0].used,
+    ).toBe(false);
+    await api
+      .get("/api/orders")
+      .set("Authorization", a)
+      .expect(200, { orders: [] });
+  } finally {
+    await seed();
+  }
+});
+it("enforces all seven supplied allergen labels and fails closed on missing metadata", async () => {
+  const a = await bearer({ diet: "nonveg" });
+  try {
+    for (const allergen of [
+      "peanut",
+      "tree_nut",
+      "dairy",
+      "egg",
+      "soy",
+      "gluten",
+      "shellfish",
+    ]) {
+      await api
+        .patch("/api/profile")
+        .set("Authorization", a)
+        .send({ allergens: [allergen] })
+        .expect(200);
+      await pool.query(
+        "update dishes set data=jsonb_set(data,'{allergens}',$1) where id='D0001'",
+        [JSON.stringify([allergen])],
+      );
+      expect((await add(a, "D0001").expect(422)).body.error.code).toBe(
+        "ALLERGEN_CONFLICT",
+      );
+    }
+    await pool.query(
+      "update dishes set data=data-'allergens' where id='D0001'",
+    );
+    expect((await add(a, "D0001").expect(422)).body.error.code).toBe(
+      "UNKNOWN_SAFETY",
+    );
+  } finally {
+    await seed();
   }
 });
