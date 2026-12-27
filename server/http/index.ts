@@ -22,7 +22,7 @@ import type { Tools } from "../../shared/contracts/index.js";
 const auth = (req: Request) => authenticate(req.get("authorization"));
 function filters(req: Request) {
   const q: Record<string, unknown> = { ...req.query };
-  for (const k of ["max_price", "max_eta", "min_rating"])
+  for (const k of ["max_price", "max_eta", "min_rating", "price_band"])
     if (typeof q[k] === "string" && q[k].trim()) q[k] = Number(q[k]);
   if (typeof q.allergens === "string") q.allergens = q.allergens.split(",");
   return q;

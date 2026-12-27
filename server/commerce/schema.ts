@@ -21,6 +21,7 @@ const search = z
     max_eta: int,
     cuisine: text,
     min_rating: num.min(0).max(5),
+    price_band: int.min(1).max(4),
     cursor: z.string().regex(/^\d{1,4}$/),
   })
   .partial();

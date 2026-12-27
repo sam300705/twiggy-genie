@@ -91,6 +91,7 @@ export interface Search {
   max_eta?: number;
   cuisine?: string;
   min_rating?: number;
+  price_band?: number;
   cursor?: string;
 }
 export interface Tools {

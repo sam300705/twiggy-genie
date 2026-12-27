@@ -19,7 +19,11 @@ export function simulated(city: string): Address {
   const [lat, lng] = centers[city];
   return { id: "simulation", label: "Simulated city centre", city, lat, lng };
 }
-type Store = Omit<Restaurant, "dishes"> & { lat: number; lng: number };
+type Store = Omit<Restaurant, "dishes"> & {
+  lat: number;
+  lng: number;
+  price_band: number;
+};
 export function travel(a: Address, b: Store) {
   const rad = Math.PI / 180;
   const h =
@@ -133,6 +137,7 @@ export async function discover(
     if (
       (q.city && q.city !== r.city) ||
       (q.cuisine && !normalize(r.cuisine).includes(normalize(q.cuisine))) ||
+      (q.price_band !== undefined && r.price_band !== q.price_band) ||
       r.rating < (q.min_rating ?? 0) ||
       item.eta_minutes > (q.max_eta ?? Infinity) ||
       (!q.restaurant_id && !item.eligible)

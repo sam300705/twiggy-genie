@@ -16,7 +16,8 @@
     "eval": "tsx eval/run.ts",
     "start": "tsx server/integration/index.ts",
     "practice": "tsx eval/practice.ts",
-    "browser": "node tests/integration/browser.mjs"
+    "browser": "node tests/integration/browser.mjs",
+    "lab": "tsx eval/lab.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
