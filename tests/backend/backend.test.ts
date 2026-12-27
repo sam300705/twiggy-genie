@@ -474,3 +474,27 @@ it("enforces all seven supplied allergen labels and fails closed on missing meta
     await seed();
   }
 });
+it("rejects mismatched edit IDs and cross-store swaps until an explicit clear", async () => {
+  const a = await bearer();
+  await add(a, "D0455", 1, { dish_id: "D0001" }).expect(422);
+  await add(a).expect(200);
+  const conflict = await add(a, "D0001", 1, {
+    operation: "replace",
+    replace_dish_id: "D0455",
+  }).expect(422);
+  expect(conflict.body.error.code).toBe("RESTAURANT_CONFLICT");
+  await add(a, "D0455", 0, { operation: "clear", expected_revision: 1 }).expect(
+    200,
+  );
+  expect((await add(a, "D0001").expect(200)).body.restaurant_id).toBe("R001");
+});
+it("keeps chat parsing available to the integration router", async () => {
+  const integrated = await createApp();
+  integrated.post("/api/chat", (req, res) => {
+    res.json({ unread: req.body === undefined });
+  });
+  await request(integrated)
+    .post("/api/chat")
+    .send({ message: "hello" })
+    .expect(200, { unread: true });
+});
