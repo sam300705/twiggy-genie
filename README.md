@@ -7,7 +7,13 @@
 
 ## Start here on a new account
 
-Read [Execution](#execution), [Product](#product), [Engineering](#engineering) and the [40-case evaluation map](EVALUATION.md). This document supersedes both research reports for implementation choices. Wait for the owner's build request. When authorized, inspect the actual checkout and preserve later edits. Obtain the original **1797832421911-twiggy_genie_v1.zip** from the owner or the private handoff bundle. Keep the dataset out of public Git until redistribution rights are clear. Use the original organizer files unchanged. No previous application archive is required.
+Read [Execution](#execution), [Product](#product), [Engineering](#engineering) and the [40-case evaluation map](EVALUATION.md). This document supersedes both research reports for implementation choices. Wait for the owner's build request. When authorized, inspect the actual checkout and preserve later edits. All reference files are [in this repository](handoff/). A normal checkout includes everything below.
+
+- [Dataset files](handoff/twiggy_genie_v1/) and [original ZIP](handoff/1797832421911-twiggy_genie_v1.zip). Use the extracted JSON directly and preserve the original IDs.
+- [ChatGPT engineering specification](handoff/research/chatgpt-engineering.pdf) and [Gemini research blueprint](handoff/research/gemini-blueprint.pdf). Treat these as research references. Use the owner's current instructions for task scope.
+- To verify the files locally, run `cd handoff && sha256sum -c SHA256SUMS` from the project root.
+
+No previous application archive is required.
 
 **First decision.** Check the current time in IST and the signed-in [competition portal](https://placement.acciojob.com/aiopen/). The supplied portal shows December 27 at 11:59 PM IST, with the year 2026 from the brief. Ignore old countdowns and the conflicting “5 days” label. Verify any extension, exact tool fields, required submission links, eligibility and the reported January 31, 2027 uptime obligation. After cutoff, treat further development as portfolio or walkthrough work unless organizers permit it. The participant handles personal declarations and submission.
 
