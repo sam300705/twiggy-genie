@@ -1,0 +1,43 @@
+name: Compare submitted site with integration build
+on:
+  workflow_dispatch:
+  push:
+    branches: [captain/integration]
+    paths: [.github/workflows/identity.yml]
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+      - name: Compare public entry points without following redirects
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs'
+          const base = 'https://twiggy-genie.vercel.app'
+          const files = readFileSync('web/dist/index.html','utf8').match(/\/assets\/[\w.-]+/g)
+          if (!files?.length) throw Error('Missing assets')
+          for (const path of ['/', '/api/health', '/api/ready', '/mcp']) {
+            const r = await fetch(base+path,{redirect:'manual',signal:AbortSignal.timeout(12000)})
+            const release = r.headers.get('x-twiggy-release')
+            const info = [path,r.status,/^[a-f0-9]{40}$/.test(release)?release:'no release',r.headers.has('x-vercel-id')?'Vercel header':'no Vercel header']
+            const body = await r.text()
+            if (path === '/') {
+              info.push(files.every(f=>body.includes(f))?'entry assets match':'entry assets differ')
+              info.push(body.includes('__next')?'Next markers':'no Next markers')
+            }
+            const pass = path==='/' ? r.ok && files.every(f=>body.includes(f))
+              : path==='/mcp' ? r.status===405 && r.headers.get('allow')==='POST'
+              : r.ok && JSON.parse(body).ok===true
+            console.log((pass?'::notice::':'::error::')+info.join(' | '))
+            if (!pass) process.exitCode=1
+          }
+          JS
