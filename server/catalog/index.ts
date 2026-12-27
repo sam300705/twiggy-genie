@@ -1,0 +1,189 @@
+import type {
+  Address,
+  Dish,
+  Profile,
+  Restaurant,
+  Search,
+} from "../../shared/contracts/index.js";
+import type { PoolClient } from "pg";
+import { fail, allergens } from "../auth/index.js";
+const centers: Record<string, [number, number]> = {
+  Bengaluru: [12.9716, 77.5946],
+  Mumbai: [19.076, 72.8777],
+  Delhi: [28.6139, 77.209],
+  Hyderabad: [17.385, 78.4867],
+  Chennai: [13.0827, 80.2707],
+  Pune: [18.5204, 73.8567],
+};
+export function simulated(city: string): Address {
+  const [lat, lng] = centers[city];
+  return { id: "simulation", label: "Simulated city centre", city, lat, lng };
+}
+type Store = Omit<Restaurant, "dishes"> & { lat: number; lng: number };
+export function travel(a: Address, b: Store) {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) *
+      Math.cos(b.lat * rad) *
+      Math.sin(((a.lng - b.lng) * rad) / 2) ** 2;
+  return Math.ceil((2 * 6371 * Math.asin(Math.sqrt(Math.min(1, h))) * 60) / 20);
+}
+const ingredients: Record<string, RegExp> = {
+  egg: /\beggs?\b/i,
+  dairy: /\b(milk|paneer|butter|cheese|ghee|curd|cream|lassi|yogurt)\b/i,
+  peanut: /\b(peanuts?|groundnuts?)\b/i,
+  tree_nut: /\b(almonds?|cashews?|walnuts?|pistachios?)\b/i,
+  soy: /\b(soya?|tofu)\b/i,
+  gluten: /\b(wheat|maida)\b/i,
+  shellfish: /\b(prawns?|shrimp|crab)\b/i,
+};
+export function assess(
+  d: Dish,
+  r: Store,
+  p: Profile,
+  a: Address,
+  q: Search = {},
+): Dish {
+  const reasons: string[] = [];
+  if (!r.is_open) reasons.push("CLOSED");
+  if (r.city !== a.city || r.city !== p.city) reasons.push("CITY_CONFLICT");
+  if (
+    !allergens.safeParse(d.allergens).success ||
+    !["egg", "veg", "nonveg"].includes(d.veg_type) ||
+    typeof d.jain_friendly !== "boolean"
+  )
+    reasons.push("UNKNOWN_SAFETY");
+  else {
+    if (
+      [p.diet, q.diet].some(
+        (v) =>
+          v &&
+          v !== "nonveg" &&
+          (d.veg_type !== "veg" || (v === "jain" && !d.jain_friendly)),
+      )
+    )
+      reasons.push("DIET_CONFLICT");
+    if (
+      [...p.allergens, ...(q.allergens || [])].some(
+        (x) =>
+          d.allergens.includes(x) ||
+          ingredients[x].test(d.name) ||
+          (x === "egg" && d.veg_type === "egg"),
+      )
+    )
+      reasons.push("ALLERGEN_CONFLICT");
+  }
+  if (d.price > Math.min(p.budget ?? Infinity, q.max_price ?? Infinity))
+    reasons.push("BUDGET_EXCEEDED");
+  return {
+    ...d,
+    eta_minutes: d.prep_minutes + travel(a, r),
+    eligible: !reasons.length,
+    reasons,
+  };
+}
+const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\b(biriyani|biryani)\b/g, "biryani")
+    .replace(/\bpanir\b/g, "paneer")
+    .replace(/\bdosa(i)?\b/g, "dosa")
+    .replace(/\bschez(u)?an\b/g, "schezwan");
+export async function catalog(
+  db: PoolClient,
+  city: string | null,
+  store?: string,
+  ids?: string[],
+) {
+  return (
+    await db.query(
+      `select r.data as r,d.data || jsonb_build_object('price',d.paise/100.0) as d from restaurants r join dishes d on d.restaurant=r.id
+where ($1::text is null or r.data->>'city'=$1) and ($2::text is null or r.id=$2) and ($3::text[] is null or d.id=any($3)) order by r.id,d.id ${ids ? "for share of r,d" : ""}`,
+      [city, store, ids],
+    )
+  ).rows as { r: Store; d: Dish }[];
+}
+export async function discover(
+  db: PoolClient,
+  p: Profile,
+  a: Address,
+  q: Search & { restaurant_id?: string },
+) {
+  const rows = await catalog(
+    db,
+    q.restaurant_id ? null : p.city,
+    q.restaurant_id,
+  );
+  if (q.restaurant_id && !rows.length)
+    fail("NO_MATCH", "Unknown restaurant", 404);
+  const query = normalize(q.query || "");
+  const groups = new Map<string, Restaurant>();
+  const scores = new Map<string, number>();
+  const compare = (a: Dish, b: Dish) =>
+    scores.get(b.id)! - scores.get(a.id)! ||
+    b.rating - a.rating ||
+    a.eta_minutes - b.eta_minutes ||
+    a.price - b.price ||
+    a.id.localeCompare(b.id);
+  for (const { r, d } of rows) {
+    const item = assess(d, r, p, a, q);
+    if (
+      (q.city && q.city !== r.city) ||
+      (q.cuisine && !normalize(r.cuisine).includes(normalize(q.cuisine))) ||
+      r.rating < (q.min_rating ?? 0) ||
+      item.eta_minutes > (q.max_eta ?? Infinity) ||
+      (!q.restaurant_id && !item.eligible)
+    )
+      continue;
+    const name = normalize(d.name),
+      store = normalize(r.name),
+      cuisine = normalize(r.cuisine);
+    const hay = [
+      name,
+      store,
+      cuisine,
+      d.id.toLowerCase(),
+      r.id.toLowerCase(),
+    ].join(" ");
+    if (!query.split(" ").every((word) => hay.includes(word))) continue;
+    scores.set(
+      d.id,
+      query === name || query === store
+        ? 3
+        : query && name.includes(query)
+          ? 2
+          : query && cuisine.includes(query)
+            ? 1
+            : 0,
+    );
+    if (!groups.has(r.id))
+      groups.set(r.id, {
+        id: r.id,
+        name: r.name,
+        city: r.city,
+        cuisine: r.cuisine,
+        is_open: r.is_open,
+        rating: r.rating,
+        dishes: [],
+      });
+    groups.get(r.id)!.dishes.push(item);
+  }
+  const list = [...groups.values()];
+  if (q.restaurant_id) return { dishes: list[0]?.dishes || [] };
+  for (const r of list) r.dishes.sort(compare);
+  list.sort(
+    (a, b) =>
+      scores.get(b.dishes[0].id)! - scores.get(a.dishes[0].id)! ||
+      b.rating - a.rating ||
+      compare(a.dishes[0], b.dishes[0]) ||
+      a.id.localeCompare(b.id),
+  );
+  const i = Number(q.cursor || 0);
+  return {
+    restaurants: list.slice(i, i + 10),
+    next_cursor: i + 10 < list.length ? String(i + 10) : null,
+  };
+}
