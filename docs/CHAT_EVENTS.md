@@ -1,0 +1,1 @@
+v1 POST /api/chat ChatInput, streaming fetch text/event-stream. event field is Events key, data one JSON payload of corresponding type, blank line terminator. Append text fragments. Refresh cart/orders after interruptions. Render Review and send {approve:confirmation_id} only on dedicated click. Discard review after edits, expiry or approval. Never retry placement automatically.

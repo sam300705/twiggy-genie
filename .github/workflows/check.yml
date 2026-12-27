@@ -1,0 +1,43 @@
+name: checks
+on:
+  push:
+    branches: [main, captain/integration, worker/backend, worker/frontend]
+    paths-ignore: ['docs/**','*.md']
+  pull_request:
+    branches: [main, captain/integration]
+    paths-ignore: ['docs/**','*.md']
+permissions:
+  contents: read
+jobs:
+  combined:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:disposable@localhost:5432/postgres
+      APP_ORIGIN: http://localhost:3000
+      MCP_URL: http://localhost:3000/mcp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run check
+      - run: (cd handoff && sha256sum -c SHA256SUMS)
+      - if: hashFiles('server/http/**','server/mcp/**') != ''
+        run: npm run backend
+      - if: hashFiles('web/**') != ''
+        run: npm run frontend && npm run build
+      - if: hashFiles('tests/integration/**') != ''
+        run: npx vitest run tests/integration
+      - if: always()
+        run: echo "$GITHUB_SHA — ${{ job.status }}. See step logs for failures and skipped suites." >> "$GITHUB_STEP_SUMMARY"
