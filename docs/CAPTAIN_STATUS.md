@@ -3,3 +3,5 @@ v1.1 additive price_band at 03eaf0f. Main 96b31f9 integrated B1 8239f0f and F2 8
 
 ## Post-submission update
 Supersedes the earlier pre-submission status. Owner reports submission of https://twiggy-genie.vercel.app. Freeze main at 1c4244f. Read docs/POST_SUBMISSION.md now. B2 backend, F3 frontend and C3 Captain assigned. Only this submitted public URL is in scope.
+
+C3 · Same-URL updates authorized by owner after explicit confirmation of organizer permission. Captain may promote verified fixes to main. Preserve 1c4244f as the pre-fix reference and keep https://twiggy-genie.vercel.app as the sole public target. Workers continue on their own branches. Schema 2 applies via npm run db or the Vercel initialization path.

@@ -1,0 +1,46 @@
+name: Submitted site smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - 'server/**'
+      - 'vercel.json'
+      - 'web/**'
+      - 'package*.json'
+      - '.github/workflows/production.yml'
+permissions: {}
+jobs:
+  readiness:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check submitted production domain after rollout
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import {setTimeout as wait} from 'node:timers/promises'
+          const host='https://twiggy-genie.vercel.app'
+          const expected=process.env.GITHUB_SHA
+          async function probe(path, check) {
+            try {
+              const response=await fetch(host+path,{redirect:'manual',signal:AbortSignal.timeout(12000)})
+              const ok=await check(response)
+              console.log(path, response.status,ok?'PASS':'FAIL')
+              return ok
+            } catch {console.log(path,'unreachable or invalid response');return false}
+          }
+          for(const delay of [15000,30000,45000]){
+            await wait(delay)
+            const tests=await Promise.all([
+              probe('/',async r=>r.ok&&(await r.text()).includes('Twiggy Genie')),
+              probe('/api/health',async r=>r.ok&&(await r.json()).ok===true),
+              probe('/api/ready',async r=>r.ok&&(await r.json()).ok===true&&r.headers.get('x-twiggy-release')===expected),
+              probe('/mcp',r=>r.status===405&&r.headers.get('allow')==='POST')
+            ])
+            if(tests.every(Boolean))process.exit(0)
+          }
+          process.exitCode=1
+          JS

@@ -2,3 +2,4 @@ C1 Captain v1 verify deployment and model. Hosting and Gemini credentials unavai
 F2 Worker 2 v1 local endpoint, demo and attribution per INTEGRATION_STATUS. No backend blockers.
 F2 resolved 8bf7317, verified local MCP, browser, assets and limited label. C1 still open.
 B2 and F3 pending acknowledgment under docs/POST_SUBMISSION.md. C3 active. Current cloud proxy blocks the submitted host before TLS. Public service status unknown. Do not redeploy.
+C3 implementation verified locally. Same-domain release permitted. Public deployment and Gemini access remain unverified. No worker should deploy independently.

@@ -15,3 +15,6 @@ Fetch origin, verify the reference and integrate it into your own clean branch w
 Verify public availability, inspect deployment evidence and routing, maintain the shared release freeze and review B2 and F3 by exact SHA. Own agent constraint checks, model access, evaluation and integration. Validate proposed changes independently before considering any release. No changes to the submitted version without organizer permission and owner authorization.
 
 For each worker, update your status file with the ID, reviewed reference, pass/fail/unrun counts and next step. Push your own branch and use a PR to captain/integration for code changes. Do not commit credentials, database files or private user information. GitHub is the coordination channel. A posted task is pending until acknowledged.
+
+## Updated authorization
+The owner subsequently confirmed organizer permission for fixes at the same submitted URL. This supersedes the initial main freeze for reviewed fixes promoted by the Captain. Keep the original reference available. No worker deployments, new projects, aliases or submission changes.

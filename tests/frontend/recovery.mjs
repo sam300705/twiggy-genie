@@ -27,6 +27,7 @@ async function check(name, width, test) {
   const dialog = page.getByRole("dialog");
   try {
     await page.goto(origin);
+    await button("Connect MCP").waitFor({ state: "visible" });
     await page.keyboard.press("Tab");
     await expect(button("Connect MCP")).toBeFocused();
     await page.keyboard.press("Enter");
@@ -41,7 +42,7 @@ async function check(name, width, test) {
     console.log("PASS", width, name);
   } catch (e) {
     failures++;
-    console.error("FAIL", width, name, e.message.slice(0, 450));
+    console.error("FAIL", width, name, e.stack.slice(0, 1100));
   } finally {
     await page.close();
   }

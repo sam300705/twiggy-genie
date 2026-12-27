@@ -5,7 +5,7 @@
 | 0–2 | README and browser | Simulation, scope, verified local mode and remaining access gaps. Define success as an eligible dish and a separately approved, trackable order. |
 | 2–4 | Session and Profile | Sign up, inspect profile, explain token memory and logout. Contrast evaluator isolation with returning accounts. |
 | 4–7 | Royal Co example | Show the two same-name dishes. Reproduce ₹286, refused ₹572, explicit ₹456 swap and ₹44 remaining. Explain why removing soy dishes changes the shortlist. |
-| 7–10 | server/agent and web/src/api.ts | Trace one message to profile read, controller, official SDK, tool events and card rendering. Explain the optional Gemini keyword and limited parser. |
+| 7–10 | server/agent and web/src/api.ts | Trace one message to session authentication and profile merge, controller, official SDK, tool events and card rendering. Explain the optional Gemini keyword and limited parser. |
 | 10–13 | server/mcp and server/commerce | Follow one strict tool input through auth, shared SQL transaction, quote and rollback. Explain how menu descriptions are excluded. |
 | 13–16 | Review and checkout | Preview digest, expiry, owner, snapshot equality, row locks, two approvals, receipt and restart. Demonstrate a stale edit. |
 | 16–18 | eval/lab.json and eval/results.md | Distinguish supplied utterances, controlled practice, skipped checks and live evidence. Show why the missing restaurant cannot prove injection resistance. |
