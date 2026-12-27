@@ -63,7 +63,11 @@ function App() {
       <header>
         <nav>
           <Logo />
-          <button className="push" onClick={() => open("Connect MCP")}>
+          <button
+            aria-label="Connect MCP"
+            className="push"
+            onClick={() => open("Connect MCP")}
+          >
             <Plug />
             <span>Connect MCP</span>
           </button>

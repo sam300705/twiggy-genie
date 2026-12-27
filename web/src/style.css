@@ -649,3 +649,70 @@ li {
     transition: none !important;
   }
 }
+.facts {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.facts svg {
+  width: 17px;
+  color: var(--teal);
+}
+.facts svg + svg {
+  margin-left: 12px;
+  color: var(--rust);
+}
+.choice strong {
+  font-size: 18px;
+}
+.choice button,
+.card .outline:not(:disabled) {
+  background: #fff5e8;
+  border-color: #f7d6b7;
+  color: #9a3412;
+  margin-bottom: 0;
+}
+.card .outline:not(:disabled):hover {
+  background: #ffebcd;
+}
+.card:has(button:disabled) {
+  background: #f3efe9;
+}
+.card h3 {
+  letter-spacing: -0.025em;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.card details {
+  margin-top: auto;
+}
+.card .row {
+  width: 100%;
+}
+[aria-busy="true"] .scroll:empty {
+  background: var(--line);
+}
+.venue {
+  display: block;
+  overflow: hidden;
+}
+.food {
+  float: right;
+  width: 30%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  margin: 0 0 10px 12px;
+  background: #f3efe9 url(/cuisines.webp) no-repeat;
+  background-size: 300%;
+}
+.venue small svg {
+  color: #9a3412;
+  fill: var(--gold);
+  width: 14px;
+}
+.venue button {
+  clear: both;
+}

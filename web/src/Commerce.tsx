@@ -227,9 +227,31 @@ export function DishCard({
     </section>
   );
 }
+const cuisines = [
+  "South Indian",
+  "Chinese",
+  "Biryani",
+  "Street Food",
+  "Healthy",
+  "Desserts",
+  "North Indian",
+  "Seafood",
+];
 export function Venue({ r, menu }: { r: Restaurant; menu: () => void }) {
+  const tile = cuisines.indexOf(r.cuisine);
   return (
-    <section className="card">
+    <section className="card venue">
+      {tile >= 0 && (
+        <div
+          className="food"
+          role="img"
+          aria-label={r.cuisine + " cuisine illustration"}
+          style={{
+            backgroundPosition:
+              (tile % 3) * 50 + "% " + Math.floor(tile / 3) * 50 + "%",
+          }}
+        />
+      )}
       <small>
         <Star /> {r.rating} · {r.cuisine} · {r.is_open ? "Open" : "Closed"}
       </small>
