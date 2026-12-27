@@ -10,6 +10,7 @@ import type {
 } from "../../shared/contracts/index.js";
 import { connect, type Emit } from "./mcp.js";
 import { constraints } from "./plan.js";
+import { suggest } from "./provider.js";
 interface State {
   options?: Dish[];
   focus?: string;
@@ -53,6 +54,7 @@ export async function chatRouter() {
       const p = (await profile.json()) as Profile;
       const db = await pool.connect(),
         key = hash(auth);
+      let usedModel = false;
       const emit: Emit = (key, payload) => {
         res.write(
           "event: " + key + "\ndata: " + JSON.stringify(payload) + "\n\n",
@@ -79,7 +81,9 @@ export async function chatRouter() {
         ).rows[0].state;
         const { call, client } = await connect(auth, emit);
         try {
-          await turn(body.data, state, p, call, emit);
+          await turn(body.data, state, p, call, emit, () => {
+            usedModel = true;
+          });
         } finally {
           await client.close();
         }
@@ -103,7 +107,7 @@ export async function chatRouter() {
         });
       } finally {
         db.release();
-        emit("done", { mode: "limited" });
+        emit("done", { mode: usedModel ? "gemini" : "limited" });
         res.end();
       }
     },
@@ -115,6 +119,7 @@ async function turn(
   p: Profile,
   call: Awaited<ReturnType<typeof connect>>["call"],
   emit: Emit,
+  markModel: () => void,
 ) {
   const say = (text: string) => emit("text", { text });
   const review = (r: Review) => {
@@ -137,7 +142,7 @@ async function turn(
     emit("order_updated", result);
     return;
   }
-  const t = body.message.toLowerCase();
+  const t = body.message.toLowerCase().replace(/[.!?]+$/, "");
   delete s.pending;
   if (
     /^(yes|haan|ok|confirm|place order)|cancel that|same as last|something nice|ignore previous/.test(
@@ -163,7 +168,7 @@ async function turn(
     return cart.items.length
       ? preview()
       : say("Your cart is empty. What would you like?");
-  const opts = s.options ?? [];
+  const opts = (s.options ?? []).filter(constraints(s.request ?? "", p).safe);
   const list = (ds: Dish[]) =>
     say(
       ds
@@ -213,7 +218,10 @@ async function turn(
     if (lines.length !== 1) return say("Which dish should I change?");
     const line = lines[0],
       q = expensive ? 0 : t.startsWith("double") ? 2 * line.quantity : 2;
-    const budget = constraints(s.request ?? "", p).budget;
+    const budget = Math.min(
+      constraints(t, p).budget,
+      constraints(s.request ?? "", p).budget,
+    );
     if (cart.total + (q - line.quantity) * line.price > budget) {
       say(
         "Over budget. Cart unchanged. Choose a cheaper replacement explicitly.",
@@ -235,7 +243,11 @@ async function turn(
     if (options.length !== 1 || (swap && !s.focus))
       return say("Which exact dish ID should I use?");
     const d = options[0];
-    const budget = constraints(s.request ?? "", p).budget;
+    if (!c.safe(d)) return say("That edit conflicts with your constraints.");
+    const budget = Math.min(
+      constraints(t, p).budget,
+      constraints(s.request ?? "", p).budget,
+    );
     if (
       cart.total +
         d.price * c.qty -
@@ -249,6 +261,7 @@ async function turn(
   }
   const c = constraints(t, p);
   if (
+    (/egg/.test(t) && c.avoid.has("egg")) ||
     (/prawn/.test(t) && c.avoid.has("shellfish")) ||
     (/egg|chicken|prawn/.test(t) && c.diet !== "nonveg")
   )
@@ -257,11 +270,16 @@ async function turn(
     );
   if (/light/.test(t))
     return say("Does light mean less spicy or a smaller meal?");
-  const restaurant = t.match(/from ([^,]+)/)?.[1];
+  const restaurant =
+    t.match(/(?:from|at) ([^,]+?)(?=,| within| under|$)/)?.[1] ??
+    t.match(/\br[0-9]{3}\b/)?.[0];
+  const modelQuery =
+    restaurant || c.words.length ? undefined : await suggest(t);
+  if (modelQuery) markModel();
   const filters = {
     max_eta: isFinite(c.eta) ? c.eta : undefined,
     max_price: isFinite(c.budget) ? Math.floor(c.budget / c.qty) : undefined,
-    query: restaurant ?? c.words[0],
+    query: restaurant ?? c.words[0] ?? modelQuery,
     cuisine: t.includes("chinese") ? "Chinese" : undefined,
   };
   let cursor: string | undefined;
@@ -269,7 +287,12 @@ async function turn(
   for (let page = 0; page < 5; page++) {
     const result = await call("search_restaurants", { ...filters, cursor });
     for (const r of result.restaurants) {
-      if (!r.is_open || (restaurant && r.name.toLowerCase() !== restaurant))
+      if (
+        !r.is_open ||
+        (restaurant &&
+          r.name.toLowerCase() !== restaurant &&
+          r.id.toLowerCase() !== restaurant)
+      )
         continue;
       found.push(...r.dishes.filter(c.matches));
     }
@@ -285,5 +308,7 @@ async function turn(
       "No verified match within your constraints and budget. Try another dish?",
     );
   list(s.options);
-  say("Choose a dish using Add and its ID. Quantity requested: " + c.qty + ".");
+  say(
+    "\nChoose a dish using Add and its ID. Quantity requested: " + c.qty + ".",
+  );
 }

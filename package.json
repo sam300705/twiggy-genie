@@ -11,7 +11,10 @@
     "test": "vitest run",
     "build": "vite build web",
     "backend": "vitest run tests/backend",
-    "frontend": "vitest run tests/frontend"
+    "frontend": "vitest run tests/frontend",
+    "db": "tsx server/integration/setup.ts",
+    "eval": "tsx eval/run.ts",
+    "start": "tsx server/integration/index.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
