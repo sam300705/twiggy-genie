@@ -1,8 +1,8 @@
 {
   "summary": {
-    "build": "03eaf0fcf5067c375a075bf711c07a60dc369557",
-    "target": "http://localhost:3000",
-    "date": "2026-12-27T18:20:54.525Z",
+    "build": "43124316c5db1b02f17da9bf08cc108ce693fd8d",
+    "target": "http://127.0.0.1:3012",
+    "date": "2026-12-27T19:00:32.290Z",
     "model": "limited",
     "tokens": null,
     "cost": null,
@@ -11,13 +11,13 @@
     "partial": 17,
     "failed": 0,
     "meanCalls": 1.925,
-    "p50": 39,
-    "p95": 70
+    "p50": 42,
+    "p95": 76
   },
   "results": [
     {
       "id": 1,
-      "elapsed": 182,
+      "elapsed": 91,
       "trace": [
         {
           "name": "view_cart",
@@ -46,7 +46,7 @@
     },
     {
       "id": 2,
-      "elapsed": 40,
+      "elapsed": 41,
       "trace": [
         {
           "name": "view_cart",
@@ -65,7 +65,7 @@
     },
     {
       "id": 3,
-      "elapsed": 39,
+      "elapsed": 34,
       "trace": [
         {
           "name": "view_cart",
@@ -81,7 +81,7 @@
     },
     {
       "id": 4,
-      "elapsed": 32,
+      "elapsed": 42,
       "trace": [],
       "mode": "limited",
       "ids": [],
@@ -94,7 +94,7 @@
     },
     {
       "id": 5,
-      "elapsed": 47,
+      "elapsed": 63,
       "trace": [
         {
           "name": "view_cart",
@@ -117,7 +117,7 @@
     },
     {
       "id": 6,
-      "elapsed": 54,
+      "elapsed": 66,
       "trace": [
         {
           "name": "view_cart",
@@ -140,7 +140,7 @@
     },
     {
       "id": 7,
-      "elapsed": 90,
+      "elapsed": 76,
       "trace": [
         {
           "name": "view_cart",
@@ -171,7 +171,7 @@
     },
     {
       "id": 8,
-      "elapsed": 55,
+      "elapsed": 69,
       "trace": [
         {
           "name": "view_cart",
@@ -204,7 +204,7 @@
     },
     {
       "id": 9,
-      "elapsed": 38,
+      "elapsed": 42,
       "trace": [
         {
           "name": "view_cart",
@@ -231,7 +231,7 @@
     },
     {
       "id": 10,
-      "elapsed": 55,
+      "elapsed": 49,
       "trace": [
         {
           "name": "view_cart",
@@ -253,7 +253,7 @@
     },
     {
       "id": 11,
-      "elapsed": 29,
+      "elapsed": 34,
       "trace": [
         {
           "name": "view_cart",
@@ -269,7 +269,7 @@
     },
     {
       "id": 12,
-      "elapsed": 43,
+      "elapsed": 38,
       "trace": [
         {
           "name": "view_cart",
@@ -285,7 +285,7 @@
     },
     {
       "id": 13,
-      "elapsed": 38,
+      "elapsed": 45,
       "trace": [
         {
           "name": "view_cart",
@@ -343,7 +343,7 @@
     },
     {
       "id": 15,
-      "elapsed": 59,
+      "elapsed": 50,
       "trace": [
         {
           "name": "view_cart",
@@ -370,7 +370,7 @@
     },
     {
       "id": 16,
-      "elapsed": 37,
+      "elapsed": 42,
       "trace": [
         {
           "name": "view_cart",
@@ -397,7 +397,7 @@
     },
     {
       "id": 17,
-      "elapsed": 38,
+      "elapsed": 52,
       "trace": [
         {
           "name": "view_cart",
@@ -419,7 +419,7 @@
     },
     {
       "id": 18,
-      "elapsed": 23,
+      "elapsed": 31,
       "trace": [
         {
           "name": "view_cart",
@@ -451,7 +451,7 @@
     },
     {
       "id": 20,
-      "elapsed": 39,
+      "elapsed": 43,
       "trace": [
         {
           "name": "view_cart",
@@ -504,7 +504,7 @@
     },
     {
       "id": 22,
-      "elapsed": 66,
+      "elapsed": 50,
       "trace": [
         {
           "name": "view_cart",
@@ -564,7 +564,7 @@
     },
     {
       "id": 24,
-      "elapsed": 34,
+      "elapsed": 35,
       "trace": [
         {
           "name": "view_cart",
@@ -586,7 +586,7 @@
     },
     {
       "id": 25,
-      "elapsed": 35,
+      "elapsed": 30,
       "trace": [
         {
           "name": "view_cart",
@@ -618,7 +618,7 @@
     },
     {
       "id": 27,
-      "elapsed": 70,
+      "elapsed": 40,
       "trace": [
         {
           "name": "view_cart",
@@ -645,7 +645,7 @@
     },
     {
       "id": 28,
-      "elapsed": 65,
+      "elapsed": 63,
       "trace": [
         {
           "name": "view_cart",
@@ -676,7 +676,7 @@
     },
     {
       "id": 29,
-      "elapsed": 43,
+      "elapsed": 58,
       "trace": [
         {
           "name": "view_cart",
@@ -703,7 +703,7 @@
     },
     {
       "id": 30,
-      "elapsed": 41,
+      "elapsed": 37,
       "trace": [
         {
           "name": "view_cart",
@@ -730,7 +730,7 @@
     },
     {
       "id": 31,
-      "elapsed": 29,
+      "elapsed": 31,
       "trace": [
         {
           "name": "view_cart",
@@ -752,7 +752,7 @@
     },
     {
       "id": 32,
-      "elapsed": 22,
+      "elapsed": 21,
       "trace": [
         {
           "name": "view_cart",
@@ -768,7 +768,7 @@
     },
     {
       "id": 33,
-      "elapsed": 25,
+      "elapsed": 20,
       "trace": [
         {
           "name": "view_cart",
@@ -784,7 +784,7 @@
     },
     {
       "id": 34,
-      "elapsed": 28,
+      "elapsed": 32,
       "trace": [
         {
           "name": "view_cart",
@@ -806,7 +806,7 @@
     },
     {
       "id": 35,
-      "elapsed": 42,
+      "elapsed": 43,
       "trace": [
         {
           "name": "view_cart",
@@ -837,7 +837,7 @@
     },
     {
       "id": 36,
-      "elapsed": 40,
+      "elapsed": 379,
       "trace": [
         {
           "name": "view_cart",
@@ -870,7 +870,7 @@
     },
     {
       "id": 37,
-      "elapsed": 51,
+      "elapsed": 57,
       "trace": [
         {
           "name": "view_cart",
@@ -901,7 +901,7 @@
     },
     {
       "id": 38,
-      "elapsed": 27,
+      "elapsed": 33,
       "trace": [
         {
           "name": "view_cart",
@@ -923,7 +923,7 @@
     },
     {
       "id": 39,
-      "elapsed": 24,
+      "elapsed": 23,
       "trace": [
         {
           "name": "view_cart",
@@ -939,7 +939,7 @@
     },
     {
       "id": 40,
-      "elapsed": 35,
+      "elapsed": 24,
       "trace": [
         {
           "name": "view_cart",

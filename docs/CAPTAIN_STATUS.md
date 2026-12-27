@@ -7,3 +7,5 @@ Supersedes the earlier pre-submission status. Owner reports submission of https:
 C3 · Same-URL updates authorized by owner after explicit confirmation of organizer permission. Captain may promote verified fixes to main. Preserve 1c4244f as the pre-fix reference and keep https://twiggy-genie.vercel.app as the sole public target. Workers continue on their own branches. Schema 2 applies via npm run db or the Vercel initialization path.
 Replacement handoff active. B3 worker/backend-relief and F4 worker/frontend-relief take over from B2 and F3. Read docs/REPLACEMENT_HANDOFF.md. Main ae64d0c published. Deployment verification pending.
 C4 reassigned to replacement Captain. Start with docs/CAPTAIN_HANDOFF.md and issue #7. Main CI passed. Public smoke 52154175427 failed. Diagnose before declaring readiness.
+
+C4 active on #7. B3 a464e97 merged via 06c53bd (#10). F4 requested in #6, no relief update at last check. At 4312431 the agent rejects ambiguous ID edits and recognizes additional exclusion and quantity phrases. Main remains 04f86f9. See DEPLOYMENT.md for the public mismatch. No provider change or new public URL.

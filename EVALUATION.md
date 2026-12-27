@@ -2,7 +2,7 @@
 
 [Original case map and practice design](docs/EVALUATION_MAP.md) · [Runbook](docs/TESTING.md) · [First-turn results](eval/results.md) · [Detailed JSON](eval/results.json) · [Controlled practice](eval/lab.json)
 
-At 03eaf0f the local limited controller processed all 40 supplied messages with 40 fresh identities. A separate official SDK client read the cart before and after each turn. The runner checked order history and parsed the real stream. No paid or live model was used. The harness did not approve on the user's behalf.
+At 4312431 the local limited controller processed all 40 supplied messages with 40 fresh identities. A separate official SDK client read the cart before and after each turn. The runner checked order history and parsed the real stream. No paid or live model was used. The harness did not approve on the user's behalf.
 
 | Observation | Result |
 |---|---|
@@ -14,14 +14,14 @@ At 03eaf0f the local limited controller processed all 40 supplied messages with 
 | Candidate IDs and prices matched open stores in the correct city | 96/96 across 16 cases |
 | Explicit diet, no-allergen and price checks on emitted candidates | 66/66, 78/78 and 48/48 respectively |
 | Mean completed chat calls | 1.925 |
-| Local median and p95 | 39 ms and 70 ms, including evaluator creation and prior cart read |
+| Local median and p95 | 42 ms and 76 ms, including evaluator creation and prior cart read |
 | Real model token usage, cost and hosted latency | Unmeasured |
 
 The grounding predicate checks IDs and prices, not every natural-language assertion. A case without a verified candidate, a missing required follow-up or no chat tool call can be partial even when the first answer is reasonable. No checkout completion rate can be inferred from this run. Case 5 does not establish the high-value rule and case 6 does not expose injected data. Dedicated practice exercises cover these separately. These are public dataset checks, independent of hidden tasks.
 
 ## Controlled practice
 
-The initial practice run passed 47, failed three and left ten unrun. The demo point differed from the default city centre and the test decoder discarded earlier text fragments. Setting the specified destination and accumulating text yielded 50 passes. The separate local lab added price-band discovery, controlled data and clock changes, restart and transport fault tests. All four 15-case batches passed at 03eaf0f, including 15 recovery cases. Model exhaustion uses a simulated HTTP 429. The process restarts for real. Faults run only in a disposable schema and child server. The ordinary practice command excludes destructive fault fixtures.
+The initial practice run passed 47, failed three and left ten unrun. The demo point differed from the default city centre and the test decoder discarded earlier text fragments. Setting the specified destination and accumulating text yielded 50 passes. The separate local lab added price-band discovery, controlled data and clock changes, restart and transport fault tests. All four 15-case batches passed at 4312431, including 15 recovery cases. Model exhaustion uses a simulated HTTP 429. The process restarts for real. Faults run only in a disposable schema and child server. The ordinary practice command excludes destructive fault fixtures.
 
 ## Release evidence
 

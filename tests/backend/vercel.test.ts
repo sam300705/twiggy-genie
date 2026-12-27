@@ -12,6 +12,7 @@ import { beforeAll, afterAll, it, expect } from "vitest";
 
 // CI runs backend tests before building the web app. Use the same esbuild
 // options in a private directory so no previous dist output can affect this test.
+const testRelease = "a".repeat(40);
 const schema = "bundle_" + randomUUID().replaceAll("-", "");
 let admin: pg.Client,
   dir: string,
@@ -32,7 +33,12 @@ async function stop() {
 async function start() {
   child = fork("tests/backend/serve-bundle.mjs", [dir + "/api/index.mjs"], {
     execArgv: [],
-    env: { DATABASE_URL: url, VERCEL: "1", VERCEL_ENV: "production" },
+    env: {
+      DATABASE_URL: url,
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      VERCEL_GIT_COMMIT_SHA: testRelease,
+    },
   });
   const processStarted = child;
   origin = await new Promise<string>((resolve, reject) => {
@@ -109,8 +115,13 @@ it("initializes on concurrent cold requests, enforces owner guards and persists 
   );
   for (const r of ready) {
     expect(r.status).toBe(200);
+    expect(r.headers.get("x-twiggy-release")).toBe(testRelease);
     expect(await r.json()).toEqual({ ok: true });
   }
+  const discovery = await fetch(origin + "/mcp");
+  expect(discovery.status).toBe(405);
+  expect(discovery.headers.get("allow")).toBe("POST");
+  expect(discovery.headers.get("x-twiggy-release")).toBe(testRelease);
   expect(
     (
       await fetch(origin + "/mcp", {

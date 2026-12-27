@@ -1,6 +1,6 @@
 # First-turn evaluation
 
-{"build":"03eaf0fcf5067c375a075bf711c07a60dc369557","target":"http://localhost:3000","date":"2026-12-27T18:20:54.525Z","model":"limited","tokens":null,"cost":null,"identities":40,"full":23,"partial":17,"failed":0,"meanCalls":1.925,"p50":39,"p95":70}
+{"build":"43124316c5db1b02f17da9bf08cc108ce693fd8d","target":"http://127.0.0.1:3012","date":"2026-12-27T19:00:32.290Z","model":"limited","tokens":null,"cost":null,"identities":40,"full":23,"partial":17,"failed":0,"meanCalls":1.925,"p50":42,"p95":76}
 
 Elapsed ms includes identity and prior cart read. Full means first-turn predicates only. No customer follow-ups. See results.json for traces.
 
