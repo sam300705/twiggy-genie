@@ -1,3 +1,4 @@
+import { applyLimits } from "./limits.js";
 import type { PoolClient } from "pg";
 import type {
   Address,
@@ -192,7 +193,7 @@ async function execute(
   raw: unknown,
   nonce: string,
 ) {
-  const p = { ...u.profile };
+  const p = applyLimits(u.profile, u.limits);
   if (u.cap) p.budget = Math.min(p.budget ?? Infinity, Number(u.cap) / 100);
   const addresses = [
     ...u.addresses.filter((a) => a.city === p.city),
@@ -242,7 +243,7 @@ async function execute(
     }
     edit(lines, change);
     revision++;
-    if (!lines.size) p.budget = u.profile.budget;
+    if (!lines.size) p.budget = applyLimits(u.profile, u.limits).budget;
   }
   if (preview?.address_id)
     address =

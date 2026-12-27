@@ -27,10 +27,10 @@ export async function migrate() {
       "create table if not exists schema_versions(version int primary key)",
     );
     if (
-      (await db.query("select 1 from schema_versions where version=1")).rowCount
-    )
-      return;
-    await db.query(`
+      !(await db.query("select 1 from schema_versions where version=1"))
+        .rowCount
+    ) {
+      await db.query(`
 create table customers(id uuid primary key default gen_random_uuid(),email text unique,password_hash text,profile jsonb not null,addresses jsonb not null default '[]',revision int not null default 0,cap bigint check(cap>0));
 create table sessions(digest text primary key,owner uuid references customers not null,expires timestamptz not null default now()+interval '7 days');
 create table restaurants(id text primary key,data jsonb not null);
@@ -43,6 +43,14 @@ create table orders(id uuid primary key default gen_random_uuid(),owner uuid ref
 create index history on orders(owner,placed desc);
 create table receipts(owner uuid references customers,key text,payload text not null,result jsonb not null,primary key(owner,key));
 insert into schema_versions values(1)`);
+    }
+    if (
+      !(await db.query("select 1 from schema_versions where version=2"))
+        .rowCount
+    ) {
+      await db.query(`alter table sessions add column search_limits jsonb not null default '{}';
+        insert into schema_versions values(2)`);
+    }
   });
 }
 export async function seed() {

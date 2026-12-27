@@ -58,7 +58,7 @@ export async function createApp(): Promise<Express> {
   api.get("/ready", async (_req, res) => {
     try {
       const { rows } = await pool.query(
-        "select (select count(*) from restaurants)=120 and (select count(*) from dishes)=3000 and exists(select 1 from schema_versions where version=1) ok",
+        "select (select count(*) from restaurants)=120 and (select count(*) from dishes)=3000 and exists(select 1 from schema_versions where version=2) ok",
       );
       res.status(rows[0].ok ? 200 : 503).json(rows[0]);
     } catch {

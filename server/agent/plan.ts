@@ -1,6 +1,9 @@
 import type { Dish, Profile } from "../../shared/contracts/index.js";
 export function constraints(text: string, p: Profile) {
-  const t = text.toLowerCase();
+  const t = text
+    .toLowerCase()
+    .replace(/tree[ -]nuts?/g, "tree_nut")
+    .replace(/\bsoya\b/g, "soy");
   const cap = Number(
     t
       .replace(/\d+\s*min\w*/g, "")
@@ -16,7 +19,7 @@ export function constraints(text: string, p: Profile) {
     t.match(/(?:order|add|get|for)\s+(\d+)/)?.[1] ??
       (/for two|two specials/.test(t) ? 2 : 1),
   );
-  const diet =
+  const diet: Profile["diet"] =
     p.diet === "jain" || /jain/.test(t)
       ? "jain"
       : p.diet === "veg" || /vegetarian|\bveg\b/.test(t)

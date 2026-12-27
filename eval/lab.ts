@@ -59,6 +59,8 @@ try {
   await migrate();
   await seed();
   await restart();
+  const { retention } = await import("./retention.js");
+  await retention(restart);
   const { practice } = await import("./practice.js");
   await practice({
     pool,

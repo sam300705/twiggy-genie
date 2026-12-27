@@ -1,3 +1,4 @@
+import { sessionProfile } from "./limits.js";
 import { Router, json } from "express";
 import pg from "pg";
 import { createHash, randomUUID } from "node:crypto";
@@ -51,7 +52,7 @@ export async function chatRouter() {
         },
       );
       if (!profile.ok) return res.sendStatus(profile.status);
-      const p = (await profile.json()) as Profile;
+      await profile.body?.cancel();
       const db = await pool.connect(),
         key = hash(auth);
       let usedModel = false;
@@ -79,6 +80,12 @@ export async function chatRouter() {
             [key],
           )
         ).rows[0].state;
+        const p = await sessionProfile(
+          auth,
+          "message" in body.data ? body.data.message : "",
+          state.request,
+        );
+        delete state.request;
         const { call, client } = await connect(auth, emit);
         try {
           await turn(body.data, state, p, call, emit, () => {
@@ -138,12 +145,19 @@ async function turn(
     s.order = result.order_id;
     delete s.focus;
     delete s.options;
-    delete s.request;
+
     emit("order_updated", result);
     return;
   }
   const t = body.message.toLowerCase().replace(/[.!?]+$/, "");
   delete s.pending;
+  if (t === "reset search") {
+    delete s.options;
+    delete s.focus;
+    return say(
+      "Temporary filters cleared. Your profile and cart are unchanged.",
+    );
+  }
   if (
     /^(yes|haan|ok|confirm|place order)|cancel that|same as last|something nice|ignore previous/.test(
       t,
@@ -168,7 +182,7 @@ async function turn(
     return cart.items.length
       ? preview()
       : say("Your cart is empty. What would you like?");
-  const opts = (s.options ?? []).filter(constraints(s.request ?? "", p).safe);
+  const opts = (s.options ?? []).filter(constraints("", p).safe);
   const list = (ds: Dish[]) =>
     say(
       ds
@@ -218,10 +232,7 @@ async function turn(
     if (lines.length !== 1) return say("Which dish should I change?");
     const line = lines[0],
       q = expensive ? 0 : t.startsWith("double") ? 2 * line.quantity : 2;
-    const budget = Math.min(
-      constraints(t, p).budget,
-      constraints(s.request ?? "", p).budget,
-    );
+    const budget = p.budget ?? Infinity;
     if (cart.total + (q - line.quantity) * line.price > budget) {
       say(
         "Over budget. Cart unchanged. Choose a cheaper replacement explicitly.",
@@ -244,10 +255,7 @@ async function turn(
       return say("Which exact dish ID should I use?");
     const d = options[0];
     if (!c.safe(d)) return say("That edit conflicts with your constraints.");
-    const budget = Math.min(
-      constraints(t, p).budget,
-      constraints(s.request ?? "", p).budget,
-    );
+    const budget = p.budget ?? Infinity;
     if (
       cart.total +
         d.price * c.qty -
@@ -301,10 +309,11 @@ async function turn(
     cursor = result.next_cursor ?? undefined;
     if (!cursor) break;
   }
-  s.request = t;
+
   s.options = found
     .sort(
       (a, b) =>
+        (/cheaper|cheapest/.test(t) ? a.price - b.price : 0) ||
         (/fastest|quickest/.test(t) ? a.eta_minutes - b.eta_minutes : 0) ||
         b.rating - a.rating ||
         a.price - b.price,
@@ -316,6 +325,18 @@ async function turn(
     );
   list(s.options);
   say(
-    "\nChoose a dish using Add and its ID. Quantity requested: " + c.qty + ".",
+    "\n" +
+      [
+        c.diet === "nonveg" ? "" : c.diet,
+        ...(c.avoid.size ? ["excluding " + [...c.avoid].join(", ")] : []),
+        Number.isFinite(c.budget) ? "up to ₹" + c.budget : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+  );
+  say(
+    "\nChoose a dish using Add and its ID. Say “reset search” to clear temporary filters. Quantity requested: " +
+      c.qty +
+      ".",
   );
 }

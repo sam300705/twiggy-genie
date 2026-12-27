@@ -148,16 +148,15 @@ export async function lock(db: PoolClient, user: Identity) {
       user.owner,
     ])
   ).rows[0];
-  if (
-    !(
-      await db.query(
-        "select 1 from sessions where owner=$1 and digest=$2 and expires>clock_timestamp() for share",
-        [user.owner, user.key],
-      )
-    ).rowCount
-  )
-    fail("UNAUTHORIZED", "Expired session", 401);
-  return row as {
+  const session = (
+    await db.query(
+      "select search_limits from sessions where owner=$1 and digest=$2 and expires>clock_timestamp() for share",
+      [user.owner, user.key],
+    )
+  ).rows[0];
+  if (!session) fail("UNAUTHORIZED", "Expired session", 401);
+  return { ...row, limits: session.search_limits } as {
+    limits: import("../commerce/limits.js").Limits;
     profile: z.infer<typeof profile>;
     addresses: (z.infer<typeof address> & { id: string })[];
     revision: number;
