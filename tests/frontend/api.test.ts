@@ -41,3 +41,15 @@ it("requires challenge above threshold", () => {
   expect(validReview({ ...review, total: 2001 }, 3, 0)).toBe(false);
   expect(validReview({ ...review, total: 2001, steps: 2 }, 3, 0)).toBe(true);
 });
+
+import { recommendations } from "../../web/src/Recommendations.js";
+it("distinguishes identical dish names and keeps surrounding text", () => {
+  const line =
+    "1 · Rice · D0452 · ₹286 · 19 min · spice 4/5 · allergens: soy, dairy";
+  const result = recommendations(
+    line + "\n" + line.replace("D0452", "D0455") + "Choose a dish.",
+  );
+  expect(result.cards.map((x) => x.id)).toEqual(["D0452", "D0455"]);
+  expect(result.prose).toBe("Choose a dish.");
+  expect(recommendations("Do not add D0452").cards).toEqual([]);
+});

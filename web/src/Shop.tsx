@@ -1,3 +1,4 @@
+import { ResponseText } from "./Recommendations.js";
 import { useState, useEffect, useRef } from "react";
 import {
   MapPin,
@@ -56,6 +57,7 @@ export function Shop({
   const [addresses, address] = useState<Address[]>([]);
   const [cart, setCart] = useState<Cart>();
   const [previous, remember] = useState<Cart>();
+  const [uncertain, checkOrders] = useState(false);
   const [orders, history] = useState<Order[]>([]);
   const [review, preview] = useState<Review>();
   const [chatReview, source] = useState(false);
@@ -74,7 +76,7 @@ export function Shop({
   function commit(c: Cart) {
     const old = last.current;
     if (old && old.revision !== c.revision) {
-      remember(old);
+      remember(old.items.length || c.items.length ? old : undefined);
       preview((r) => (r?.revision === c.revision ? r : undefined));
     }
     last.current = c;
@@ -86,9 +88,11 @@ export function Shop({
       return;
     }
     report(
-      e instanceof Error
-        ? e.message
-        : "Unable to connect. Refresh and check your orders.",
+      e instanceof TypeError || e instanceof DOMException
+        ? "Connection interrupted. Refresh the cart and check orders before retrying."
+        : e instanceof Error
+          ? e.message
+          : "Unable to connect. Refresh and check your orders.",
     );
   }
   async function run(action: () => Promise<void>, reconcile = false) {
@@ -122,6 +126,7 @@ export function Shop({
     ]);
     commit(c);
     history(h.orders);
+    checkOrders(false);
   }
   async function boot() {
     const user = await api.json<Profile>("profile");
@@ -129,12 +134,12 @@ export function Shop({
     profile(user);
     address(a.addresses);
     await sync();
-    if (!a.addresses.some((x) => x.city === user.city)) open("Delivery point");
   }
   useEffect(() => {
     run(async () => {
       await boot();
       if (prompt) await chat({ message: prompt });
+      else if (demo) open("Delivery point");
     }, true);
   }, []);
   useEffect(() => {
@@ -157,8 +162,13 @@ export function Shop({
     };
   }, [orders]);
   useEffect(() => {
-    if (turns.length && !browse)
-      bottom.current?.scrollIntoView({ block: "nearest" });
+    if (turns.length && !browse) {
+      const area = bottom.current?.parentElement;
+      const turn = area?.querySelector("[aria-live] > section:last-child");
+      if (area && turn)
+        area.scrollTop +=
+          turn.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    }
   }, [turns, browse]);
   function bill(r: Review, fromChat: boolean) {
     preview(r);
@@ -222,13 +232,14 @@ export function Shop({
         }
         log((rows) => [...rows.slice(0, -1), { ...turn }]);
       });
-      if (!failed) write("");
+      if (!failed && "message" in input)
+        write((current) => (current === input.message ? "" : current));
     } finally {
       await sync();
     }
   }
   function ask(message: string) {
-    if (message.trim()) {
+    if (!locked.current && message.trim()) {
       write(message);
       run(() => chat({ message }), true);
     }
@@ -270,6 +281,11 @@ export function Shop({
     );
   }
   function checkout() {
+    if (uncertain) {
+      open("Orders");
+      run(sync);
+      return;
+    }
     run(
       async () =>
         bill(
@@ -286,13 +302,17 @@ export function Shop({
       return;
     preview(undefined);
     open("");
+    checkOrders(true);
     run(async () => {
       if (chatReview) return chat({ approve: review.confirmation_id });
       const result = await api.json<Tools["place_order"][1]>("orders", {
         confirmation_id: review.confirmation_id,
         request_id: crypto.randomUUID(),
       });
-      if ("confirmation_id" in result) return bill(result, false);
+      if ("confirmation_id" in result) {
+        checkOrders(false);
+        return bill(result, false);
+      }
       history((rows) => [result, ...rows]);
       open("Orders");
       await sync();
@@ -309,9 +329,9 @@ export function Shop({
       name={results?.restaurants.find((r) => r.id === cart.restaurant_id)?.name}
     />
   );
-  const warning = error && (
+  const warning = (error || (uncertain && !busy)) && (
     <div role="alert">
-      {error}
+      {error || "Check orders before trying again."}
       <button onClick={() => run(boot)}>Refresh</button>
     </div>
   );
@@ -467,7 +487,12 @@ export function Shop({
                   <section key={i}>
                     <p className="question">{t.question}</p>
                     <b className="eyebrow">
-                      <Sparkles /> Genie {t.mode ? " · " + t.mode : ""}
+                      <Sparkles /> Genie{" "}
+                      {t.mode === "limited"
+                        ? " · Limited mode"
+                        : t.mode === "gemini"
+                          ? " · Gemini"
+                          : ""}
                     </b>
                     {t.tools.map((tool, j) => (
                       <details key={j}>
@@ -479,17 +504,14 @@ export function Shop({
                         MCP · {tool.name} · Client timing
                       </details>
                     ))}
-                    <p className="message">{t.text}</p>
-                    {i === turns.length - 1 &&
-                      [...new Set(t.text.match(/\bD\d{4}\b/g))].map((id) => (
-                        <button
-                          key={id}
-                          className="outline"
-                          onClick={() => ask("Add " + id)}
-                        >
-                          Add {id}
-                        </button>
-                      ))}
+                    <ResponseText
+                      text={t.text}
+                      ask={
+                        i === turns.length - 1 && t.mode && !busy
+                          ? ask
+                          : undefined
+                      }
+                    />
                   </section>
                 ))}
               </div>
@@ -510,6 +532,7 @@ export function Shop({
             <Sparkles />
             <input
               aria-label="Message Genie"
+              disabled={!!panel}
               maxLength={500}
               placeholder="Ask Genie for a meal…"
               value={draft}
@@ -582,8 +605,6 @@ export function Shop({
                   run(async () => {
                     if (panel === "Profile") {
                       await api.json("profile", settings(data), "PATCH");
-                      show(undefined);
-                      menu(undefined);
                     } else
                       await api.json("addresses", {
                         city: p.city,
@@ -591,6 +612,9 @@ export function Shop({
                         lat: Number(data.get("lat")),
                         lng: Number(data.get("lng")),
                       });
+                    show(undefined);
+                    menu(undefined);
+                    tab(false);
                     open("");
                     await boot();
                   });
@@ -601,10 +625,34 @@ export function Shop({
                 ) : (
                   <>
                     <p>{p.city} · Simulated delivery</p>
-                    <Destination address={active} />
+                    {!active && (
+                      <p>
+                        Using the simulated city centre. Save a different point
+                        below.
+                      </p>
+                    )}
+                    <Destination
+                      address={
+                        active ??
+                        (demo && p.city === "Bengaluru"
+                          ? {
+                              id: "",
+                              label: "Demo delivery",
+                              city: p.city,
+                              lat: 12.95113,
+                              lng: 77.65974,
+                            }
+                          : undefined)
+                      }
+                    />
                   </>
                 )}
                 <button className="primary">Save changes</button>
+                {!active && panel === "Delivery point" && (
+                  <button type="button" onClick={() => open("")}>
+                    Use city centre
+                  </button>
+                )}
                 {panel === "Profile" && (
                   <button
                     type="button"

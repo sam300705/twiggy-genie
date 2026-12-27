@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, type ReactNode } from "react";
+import { useRef, useLayoutEffect, useState, type ReactNode } from "react";
 import {
   X,
   Flame,
@@ -52,10 +52,15 @@ export function Sheet({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!;
+    const opener = document.activeElement;
     el.showModal();
-    return () => el.close();
+    return () => {
+      el.close();
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog
@@ -184,22 +189,24 @@ export function Destination({ address }: { address?: Address }) {
   );
 }
 export function Connect() {
-  const endpoint = "https://" + location.host + "/mcp";
+  const endpoint = location.origin + "/mcp";
   const [note, set] = useState("");
   return (
     <>
       <p>
-        In MCP Inspector, select Streamable HTTP. Use your deployment’s HTTPS
-        address.
+        In MCP Inspector, select Streamable HTTP. Use HTTPS outside local
+        development.
       </p>
       <code>{endpoint}</code>
       <button
         className="outline"
         onClick={() =>
-          navigator.clipboard?.writeText(endpoint).then(
-            () => set("Copied"),
-            () => set("Select the address to copy manually."),
-          )
+          !navigator.clipboard
+            ? set("Select the address to copy manually.")
+            : navigator.clipboard.writeText(endpoint).then(
+                () => set("Copied"),
+                () => set("Select the address to copy manually."),
+              )
         }
       >
         Copy endpoint
