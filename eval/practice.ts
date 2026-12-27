@@ -32,7 +32,11 @@ async function identity(profile: Partial<Profile> = {}) {
     assert(res.ok, "chat HTTP " + res.status);
     const events: Partial<Events> = {};
     await stream(res.body!, (key, value) =>
-      Object.assign(events, { [key]: value }),
+      key === "text"
+        ? (events.text = {
+            text: (events.text?.text ?? "") + (value as Events["text"]).text,
+          })
+        : Object.assign(events, { [key]: value }),
     );
     assert(!events.error, "chat error " + events.error?.error.code);
     return events;
@@ -55,6 +59,17 @@ async function test(
   let session: Session | undefined;
   try {
     session = await identity(profile);
+    if (["spice", "ETA boundary", "cheaper swap"].includes(name))
+      assert(
+        (
+          await api("addresses", session.auth, {
+            label: "Simulated demo",
+            city: "Bengaluru",
+            lat: 12.95113,
+            lng: 77.65974,
+          })
+        ).ok,
+      );
     await fn(session);
     results.push({ batch, name, result: "pass" });
   } catch (e) {

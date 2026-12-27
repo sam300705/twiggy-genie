@@ -271,12 +271,14 @@ async function turn(
   if (/light/.test(t))
     return say("Does light mean less spicy or a smaller meal?");
   const restaurant =
-    t.match(/(?:from|at) ([^,]+?)(?=,| within| under|$)/)?.[1] ??
+    t.match(/\b(?:from|at) ([^,]+?)(?=,| within| under|$)/)?.[1] ??
     t.match(/\br[0-9]{3}\b/)?.[0];
   const modelQuery =
     restaurant || c.words.length ? undefined : await suggest(t);
   if (modelQuery) markModel();
   const filters = {
+    diet: c.diet as Profile["diet"],
+    allergens: [...c.avoid],
     max_eta: isFinite(c.eta) ? c.eta : undefined,
     max_price: isFinite(c.budget) ? Math.floor(c.budget / c.qty) : undefined,
     query: restaurant ?? c.words[0] ?? modelQuery,
@@ -297,11 +299,16 @@ async function turn(
       found.push(...r.dishes.filter(c.matches));
     }
     cursor = result.next_cursor ?? undefined;
-    if (!cursor || found.length >= 6) break;
+    if (!cursor) break;
   }
   s.request = t;
   s.options = found
-    .sort((a, b) => b.rating - a.rating || a.price - b.price)
+    .sort(
+      (a, b) =>
+        (/fastest|quickest/.test(t) ? a.eta_minutes - b.eta_minutes : 0) ||
+        b.rating - a.rating ||
+        a.price - b.price,
+    )
     .slice(0, 6);
   if (!s.options.length)
     return say(
