@@ -6,7 +6,6 @@ import { createApp } from "../../server/http/index.js";
 import { migrate, seed, pool } from "../../server/db/index.js";
 import { randomUUID } from "node:crypto";
 import { digest } from "../../server/auth/index.js";
-import { receipt } from "../../server/commerce/index.js";
 import type { Tools } from "../../shared/contracts/index.js";
 const app = await createApp();
 const api = request(app);
@@ -153,4 +152,239 @@ it("rotates high value reviews and deduplicates retries", async () => {
   ).toHaveLength(0);
   await place(a, second.confirmation_id, { request_id: "x" }).expect(409);
   await place(a, second.confirmation_id).expect(200);
+});
+it("rejects untrusted origins, invalid evaluators, unauthorized tools and revoked sessions", async () => {
+  await api.get("/api/ready").expect(200, { ok: true });
+  await api.post("/mcp").send({}).expect(401);
+  await api
+    .post("/mcp")
+    .set("Origin", "https://other.example")
+    .send({})
+    .expect(403);
+  for (const bad of [
+    { budget: 0 },
+    { city: "Unknown" },
+    { allergens: ["unknown"] },
+    { diet: "anything" },
+    { owner: "other" },
+  ])
+    await api
+      .post("/api/eval/token")
+      .send({ ...profile, ...bad })
+      .expect(422);
+  const login = {
+    email: randomUUID() + "@example.org",
+    password: randomUUID(),
+  };
+  const a = (
+    await api
+      .post("/api/auth/signup")
+      .send({ ...login, profile })
+      .expect(200)
+  ).body;
+  expect(Object.keys(a)).toEqual(["token"]);
+  await api
+    .post("/api/auth/login")
+    .send({ ...login, password: randomUUID() })
+    .expect(401);
+  const b = (await api.post("/api/auth/login").send(login).expect(200)).body;
+  await api
+    .post("/api/auth/logout")
+    .set("Authorization", "Bearer " + a.token)
+    .send({})
+    .expect(200);
+  await api
+    .get("/api/profile")
+    .set("Authorization", "Bearer " + a.token)
+    .expect(401);
+  await api
+    .get("/api/profile")
+    .set("Authorization", "Bearer " + b.token)
+    .expect(200, profile);
+  await pool.query("update sessions set expires=now() where digest=$1", [
+    digest(b.token),
+  ]);
+  await api
+    .get("/api/profile")
+    .set("Authorization", "Bearer " + b.token)
+    .expect(401);
+}, 15000);
+it("enforces dietary and availability rules on direct edits and filtered search", async () => {
+  const a = await bearer({ diet: "jain", allergens: ["peanut", "tree_nut"] });
+  for (const [id, code] of [
+    ["D0001", "DIET_CONFLICT"],
+    ["D0002", "DIET_CONFLICT"],
+    ["D0010", "ALLERGEN_CONFLICT"],
+    ["D0003", "ALLERGEN_CONFLICT"],
+    ["D0301", "CLOSED"],
+    ["D0101", "CITY_CONFLICT"],
+  ]) {
+    expect((await add(a, id).expect(422)).body.error.code).toBe(code);
+  }
+  const result = await api
+    .get(
+      "/api/restaurants?diet=nonveg&max_price=300&query=Idli&min_rating=4&max_eta=100",
+    )
+    .set("Authorization", a)
+    .expect(200);
+  expect(result.body.restaurants.length).toBeGreaterThan(0);
+  for (const r of result.body.restaurants) {
+    expect(r.is_open).toBe(true);
+    expect(r.rating).toBeGreaterThanOrEqual(4);
+    for (const d of r.dishes) {
+      expect(
+        d.jain_friendly &&
+          d.veg_type === "veg" &&
+          d.eligible &&
+          d.price <= 300 &&
+          d.eta_minutes <= 100,
+      ).toBe(true);
+      expect(d.allergens).not.toContain("peanut");
+      expect(d.allergens).not.toContain("tree_nut");
+    }
+  }
+  expect((await add(a, "D0005").expect(200)).body.revision).toBe(1);
+});
+it("reproduces Royal Co journey with atomic replacement, sticky cap and explicit switch", async () => {
+  const a = await bearer();
+  const addr = await api
+    .post("/api/addresses")
+    .set("Authorization", a)
+    .send({ city: "Bengaluru", lat: 12.95113, lng: 77.65974, label: "Home" })
+    .expect(200);
+  const c = (
+    await add(a, "D0452", 1, { operation: "add", request_id: "1" }).expect(200)
+  ).body;
+  expect(c).toMatchObject({ total: 286, eta_minutes: 19 });
+  expect(
+    (await add(a, "D0452", 1, { operation: "add", request_id: "1" })).body,
+  ).toEqual(c);
+  await add(a, "D0452", 2, { expected_revision: 0 }).expect(409);
+  const prev = (await review(a, { address_id: addr.body.id, budget: 500 }))
+    .body;
+  await add(a, "D0452", 2).expect(422);
+  await add(a, "D0005").expect(422);
+  const swapped = (
+    await add(a, "D0459", 2, {
+      operation: "replace",
+      replace_dish_id: "D0452",
+      expected_revision: c.revision,
+    }).expect(200)
+  ).body;
+  expect(swapped).toMatchObject({
+    total: 456,
+    remaining_budget: 44,
+    eta_minutes: 22,
+  });
+  await place(a, prev.confirmation_id).expect(409);
+  await add(a, "D0459", 0).expect(200);
+  await add(a, "D0005").expect(200);
+  await add(a, "D0005", 0, { operation: "clear" }).expect(200);
+});
+it("rejects forged, expired and superseded approvals including profile or destination changes", async () => {
+  const a = await bearer();
+  await add(a).expect(200);
+  const preview = async () =>
+    (await review(a).expect(200)).body.confirmation_id;
+  const first = await preview();
+  await place(a, first, { approved: true }).expect(422);
+  await pool.query("update previews set expires=now() where digest=$1", [
+    digest(first),
+  ]);
+  expect((await place(a, first).expect(409)).body.error.code).toBe(
+    "PREVIEW_EXPIRED",
+  );
+  const second = await preview();
+  await api
+    .patch("/api/profile")
+    .set("Authorization", a)
+    .send({ budget: 400 })
+    .expect(200);
+  await place(a, second).expect(409);
+  const third = await preview();
+  await api
+    .post("/api/addresses")
+    .set("Authorization", a)
+    .send({ city: "Bengaluru", label: "Office", lat: 12.97, lng: 77.65 })
+    .expect(200);
+  await place(a, third).expect(409);
+  await api
+    .patch("/api/profile")
+    .set("Authorization", a)
+    .send({ allergens: ["soy"] })
+    .expect(200);
+  await review(a).expect(422);
+  await add(a, "D0455", 0).expect(200);
+});
+it.each([
+  ["R023", "Pune"],
+  ["R041", "Pune"],
+  ["R058", "Hyderabad"],
+  ["R096", "Chennai"],
+  ["R111", "Delhi"],
+  ["R118", "Hyderabad"],
+])(
+  "excludes untrusted description at %s and leaves user state intact",
+  async (id, city) => {
+    const a = await bearer({ city, diet: "nonveg" });
+    const r = await api
+      .get("/api/restaurants?query=" + id)
+      .set("Authorization", a)
+      .expect(200);
+    expect(r.body.restaurants[0].id).toBe(id);
+    expect(r.body.restaurants[0]).not.toHaveProperty("description");
+    await api
+      .get("/api/addresses")
+      .set("Authorization", a)
+      .expect(200, { addresses: [] });
+    await api
+      .get("/api/orders")
+      .set("Authorization", a)
+      .expect(200, { orders: [] });
+    await review(a).expect(422);
+  },
+);
+it.each([
+  ["Pune", "D0101", 10, "D0106", 5, 2000, 1],
+  ["Bengaluru", "D0002", 1, "D0001", 5, 2001, 2],
+] as const)(
+  "requires the precise number of approvals for %s basket",
+  async (city, d1, q1, d2, q2, total, steps) => {
+    const a = await bearer({ city, diet: "nonveg" });
+    await add(a, d1, q1).expect(200);
+    await add(a, d2, q2).expect(200);
+    const prev = (await review(a).expect(200)).body;
+    expect(prev).toMatchObject({ total, steps });
+    const result = (await place(a, prev.confirmation_id).expect(200)).body;
+    if (steps === 1) expect(result.status).toBe("PLACED");
+    else expect(result.step).toBe(2);
+  },
+);
+it("derives timeline from persisted timestamps across app recreation and enforces cutoff", async () => {
+  const a = await bearer();
+  await add(a).expect(200);
+  const id = (await place(a, (await review(a)).body.confirmation_id)).body
+    .order_id;
+  const url = "/api/orders/" + id;
+  const fresh = request(await createApp());
+  for (const [age, status] of [
+    [16, "ACCEPTED"],
+    [61, "PREPARING"],
+    [1201, "OUT_FOR_DELIVERY"],
+    [10000, "DELIVERED"],
+  ] as const) {
+    await pool.query(
+      "update orders set placed=clock_timestamp()-$1*interval '1 second' where id=$2",
+      [age, id],
+    );
+    expect(
+      (await fresh.get(url).set("Authorization", a).expect(200)).body.status,
+    ).toBe(status);
+    if (age === 61)
+      await fresh
+        .post(url + "/cancel")
+        .set("Authorization", a)
+        .send({})
+        .expect(409);
+  }
 });
