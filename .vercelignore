@@ -1,0 +1,7 @@
+.env*
+docs/
+tests/
+eval/
+handoff/research/
+handoff/*.zip
+.git/

@@ -1,5 +1,11 @@
 # Deployment runbook
 
+## Vercel Hobby
+
+Import the existing sam300705/twiggy-genie main branch from the Vercel dashboard. Select Other, root ./ and Node 24. Keep the repository build settings. In production environment variables add DATABASE_URL from an empty dedicated Neon database. Use the secure pooled connection string with TLS enabled. No Gemini key is required. Enable Vercel system variables. APP_ORIGIN defaults to the production project URL and MCP_URL to its /mcp path. Override both for a custom domain. Keep previews isolated from production data.
+
+The build emits web/dist and dist/app.mjs. api/index.mjs mounts the bundled Express application without a listener. vercel.json routes /api and /mcp to it. Cold start migrates and seeds missing catalog records, then caches initialization. Verify /api/ready and a fresh browser demo on the public production domain. A deployment protection page blocks MCP self-calls. Local Node smoke testing does not verify Vercel routing or hosting.
+
 No deployment is attested. The organizer cutoff and reported January 31, 2027 uptime requirement could not be independently checked. No deployment ID, submitted SHA or submission URL exists in this run.
 
 Check the current free terms, quotas, eligibility, card requirements, sleep, region and persistence with the account owner before deploying. Vercel Hobby with Neon was the first candidate. Its function routing, filesystem paths, request duration and authenticated self-calls have not been verified. The current server is a long-lived Node listener. A free Render Node web service with separate Neon Postgres is the simpler candidate if the account and uptime conditions permit it. Do not enable paid scaling or background pings.
