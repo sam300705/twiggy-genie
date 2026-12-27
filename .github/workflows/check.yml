@@ -36,7 +36,9 @@ jobs:
       - if: hashFiles('server/http/**','server/mcp/**') != ''
         run: npm run backend
       - if: hashFiles('web/**') != ''
-        run: npm run frontend && npm run build
+        run: npm run frontend
+      - if: hashFiles('web/index.html') != ''
+        run: npm run build
       - if: hashFiles('tests/integration/**') != ''
         run: npx vitest run tests/integration
       - if: always()
