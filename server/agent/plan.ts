@@ -2,18 +2,19 @@ import type { Dish, Profile } from "../../shared/contracts/index.js";
 export function constraints(text: string, p: Profile) {
   const t = text
     .toLowerCase()
+    .replace(/(\d),(?=\d)/g, "$1")
+    .replace(/\bnon[ -]?(?:veg|vegetarian)\b/g, "nonveg")
     .replace(/tree[ -]nuts?/g, "tree_nut")
     .replace(/\bsoya\b/g, "soy");
-  const cap = Number(
+  const caps = Array.from(
     t
       .replace(/\d+\s*min\w*/g, "")
-      .match(
-        /(?:under|below|within|budget|₹|rs\.?|max)\s*₹?\s*(\d+)|\b(\d+) ke andar/,
-      )
-      ?.slice(1)
-      .find(Boolean) ?? Infinity,
+      .matchAll(
+        /(?:under|below|within|budget|₹|rs\.?|max)\s*₹?\s*(\d+(?:\.\d{1,2})?)|\b(\d+) ke andar/g,
+      ),
+    (m) => Number(m[1] ?? m[2]),
   );
-  const budget = Math.min(cap, p.budget ?? Infinity);
+  const budget = Math.min(...caps, p.budget ?? Infinity);
   const eta = Number(t.match(/(\d+)\s*min/)?.[1] ?? Infinity);
   const qty = Number(
     t.match(/(?:order|add|get|for)\s+(\d+)/)?.[1] ??
@@ -25,28 +26,20 @@ export function constraints(text: string, p: Profile) {
       : p.diet === "veg" || /vegetarian|\bveg\b/.test(t)
         ? "veg"
         : "nonveg";
-  const avoid = new Set([
-    ...p.allergens,
-    ...[
-      "dairy",
-      "soy",
-      "peanut",
-      "tree_nut",
-      "shellfish",
-      "gluten",
-      "egg",
-    ].filter((a) =>
-      new RegExp(
-        "(?:no |without |allergic to |avoid |exclude )" +
-          a +
-          "|" +
-          a +
-          "[ -]free",
-      ).test(t),
-    ),
-  ]);
+  const avoid = new Set(p.allergens);
+  // Consume only named exclusions so "no egg" isn't interpreted as an egg order.
+  const allergen = "(?:dairy|soy|peanuts?|tree_nut|shellfish|gluten|eggs?)";
+  const named = new RegExp(
+    String.raw`\b(?:no|without|allergic to|avoid|exclude|excluding)\s+${allergen}\b(?:\s*(?:,\s*(?:and\s+)?|and\s+|or\s+|&\s*)${allergen}\b)*|\b${allergen}[ -]free\b`,
+    "g",
+  );
+  const food = t.replace(named, (clause) => {
+    for (const match of clause.matchAll(new RegExp(allergen, "g")))
+      avoid.add(match[0].replace(/s$/, ""));
+    return "";
+  });
   const words = (
-    t.match(
+    food.match(
       /\b(?:chicken|paneer|biryani|biryanis|egg|fried|rice|prawn|curry|dosa|pizza|burger|specials?|idli|dal|naan|pasta|thali)\b/g,
     ) ?? []
   ).map((w) => w.replace(/biryanis/, "biryani").replace(/specials/, "special"));

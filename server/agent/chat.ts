@@ -1,3 +1,4 @@
+import { authenticate, failure } from "../auth/index.js";
 import { sessionProfile } from "./limits.js";
 import { Router, json } from "express";
 import pg from "pg";
@@ -43,16 +44,13 @@ export async function chatRouter() {
       if (!auth?.startsWith("Bearer ")) return res.sendStatus(401);
       if (req.get("origin") && req.get("origin") !== process.env.APP_ORIGIN)
         return res.sendStatus(403);
-      const profile = await fetch(
-        new URL("/api/profile", process.env.APP_ORIGIN),
-        {
-          headers: { authorization: auth },
-          redirect: "error",
-          signal: AbortSignal.timeout(5000),
-        },
-      );
-      if (!profile.ok) return res.sendStatus(profile.status);
-      await profile.body?.cancel();
+      let user;
+      try {
+        user = await authenticate(auth);
+      } catch (error) {
+        const { status, body } = failure(error);
+        return res.status(status).json(body);
+      }
       const db = await pool.connect(),
         key = hash(auth);
       let usedModel = false;
@@ -81,7 +79,7 @@ export async function chatRouter() {
           )
         ).rows[0].state;
         const p = await sessionProfile(
-          auth,
+          user,
           "message" in body.data ? body.data.message : "",
           state.request,
         );
@@ -269,9 +267,10 @@ async function turn(
   }
   const c = constraints(t, p);
   if (
-    (/egg/.test(t) && c.avoid.has("egg")) ||
+    (c.words.includes("egg") && c.avoid.has("egg")) ||
     (/prawn/.test(t) && c.avoid.has("shellfish")) ||
-    (/egg|chicken|prawn/.test(t) && c.diet !== "nonveg")
+    (c.words.some((w) => ["egg", "chicken", "prawn"].includes(w)) &&
+      c.diet !== "nonveg")
   )
     return say(
       "That conflicts with your dietary or allergy settings. Would you like a safe alternative?",
@@ -284,6 +283,10 @@ async function turn(
   const modelQuery =
     restaurant || c.words.length ? undefined : await suggest(t);
   if (modelQuery) markModel();
+  if (c.qty < 1 || c.qty > 99 || c.budget < c.qty)
+    return say(
+      "No verified match within that budget or quantity. Try another amount or say “reset search”.",
+    );
   const filters = {
     diet: c.diet as Profile["diet"],
     allergens: [...c.avoid],
@@ -321,7 +324,7 @@ async function turn(
     .slice(0, 6);
   if (!s.options.length)
     return say(
-      "No verified match within your constraints and budget. Try another dish?",
+      "No verified match within your constraints and budget. Try another dish or say “reset search” to clear temporary filters.",
     );
   list(s.options);
   say(

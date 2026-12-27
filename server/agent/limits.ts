@@ -1,5 +1,5 @@
 import type { Profile } from "../../shared/contracts/index.js";
-import { authenticate, lock } from "../auth/index.js";
+import { type Identity, lock } from "../auth/index.js";
 import { tx } from "../db/index.js";
 import { constraints } from "./plan.js";
 import { applyLimits, type Limits } from "../commerce/limits.js";
@@ -32,11 +32,10 @@ export function nextLimits(previous: Limits, text: string): Limits {
 // Commit before MCP self-calls so the separate commerce connection sees the
 // restrictions even if the provider fails or the browser loses its stream.
 export async function sessionProfile(
-  auth: string,
+  user: Identity,
   text: string,
   legacy?: string,
 ): Promise<Profile> {
-  const user = await authenticate(auth);
   return tx(async (db) => {
     const account = await lock(db, user);
     const old = account.limits;
