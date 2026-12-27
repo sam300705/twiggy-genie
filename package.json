@@ -14,7 +14,8 @@
     "frontend": "vitest run tests/frontend",
     "db": "tsx server/integration/setup.ts",
     "eval": "tsx eval/run.ts",
-    "start": "tsx server/integration/index.ts"
+    "start": "tsx server/integration/index.ts",
+    "practice": "tsx eval/practice.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

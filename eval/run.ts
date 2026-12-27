@@ -91,7 +91,9 @@ async function run({ id, text, profile, expect }: (typeof cases)[number]) {
       );
       predicate(
         !d.allergens.some(
-          (a) => (profile.allergens as string[]).includes(a) || expect.no_allergen === a,
+          (a) =>
+            (profile.allergens as string[]).includes(a) ||
+            expect.no_allergen === a,
         ),
         "allergen",
       );
