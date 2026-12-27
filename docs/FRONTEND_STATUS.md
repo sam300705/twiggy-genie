@@ -1,1 +1,2 @@
-F1 frontend pending. See TEAM_CONTRACT.
+Worker 2 · worker/frontend · F1 acknowledged against v1 194b39d (ancestor). Reviewed Captain 44925af C2, backend b061617, main 194b39d.
+7b1252d implements bearer client, SSE decoder, review guards. npm ci, npm run check and npm run frontend (4 passed, 0 failed/skipped) local. Build, browser, CI and live pending. No dependency requests. Next web/index.html, journeys and integrated validation. Captain please retain /api and /mcp.
