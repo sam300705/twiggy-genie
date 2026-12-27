@@ -77,13 +77,24 @@ async function quote(
   });
   const left = p.budget == null ? null : paise(p.budget) - cost;
   if (left !== null && left < 0) reason ||= "BUDGET_EXCEEDED";
-  if (strict && reason)
+  if (strict && reason) {
+    // Suggest standalone options only. Never assume permission to substitute.
+    const alternatives = await discover(db, p, address, {});
+    const choices = alternatives.restaurants?.slice(0, 2).map((r) => {
+      const d = r.dishes[0];
+      return d.id + " at " + r.id + " (₹" + d.price + ")";
+    });
     fail(
       reason,
       reason === "BUDGET_EXCEEDED" ? "Over budget" : undefined,
       422,
-      "Search again for eligible dishes or clear the cart",
+      choices?.length
+        ? "Eligible standalone choices: " +
+            choices.join(", ") +
+            ". Review before replacing."
+        : "No eligible alternatives found. Check the destination and constraints.",
     );
+  }
   return {
     cart: {
       revision,
@@ -179,6 +190,7 @@ async function execute(
   u: Awaited<ReturnType<typeof lock>>,
   name: Name,
   raw: unknown,
+  nonce: string,
 ) {
   const p = { ...u.profile };
   if (u.cap) p.budget = Math.min(p.budget ?? Infinity, Number(u.cap) / 100);
@@ -295,7 +307,7 @@ async function execute(
         owner,
         snapshot,
         2,
-        digest("step2:" + place.confirmation_id),
+        digest(nonce + ":" + place.confirmation_id),
       )),
       code: "SECOND_CONFIRMATION_REQUIRED",
     };
@@ -330,19 +342,28 @@ export async function call(user: Identity, name: Name, body: unknown) {
           old.result.code === "SECOND_CONFIRMATION_REQUIRED" &&
           "confirmation_id" in args
         )
-          old.result.confirmation_id = digest("step2:" + args.confirmation_id);
+          old.result.confirmation_id = digest(
+            old.result.nonce + ":" + args.confirmation_id,
+          );
         return outputs[name].parse(old.result);
       }
     }
+    // A fresh nonce makes step two unpredictable until rotation. On retries
+    // the same caller supplies the original secret, so no raw ID is cached.
+    const nonce = name === "place_order" ? secret() : "";
     const result = outputs[name].parse(
-      await execute(db, user.owner, u, name, args),
+      await execute(db, user.owner, u, name, args, nonce),
     );
     if (id)
       await db.query("insert into receipts values($1,$2,$3,$4)", [
         user.owner,
         id,
         payload,
-        { ...result, confirmation_id: undefined },
+        {
+          ...result,
+          confirmation_id: undefined,
+          nonce: "code" in result ? nonce : undefined,
+        },
       ]);
     return result;
   });
