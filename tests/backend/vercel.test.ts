@@ -1,0 +1,215 @@
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { fork, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { build } from "esbuild";
+import pg from "pg";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { beforeAll, afterAll, it, expect } from "vitest";
+
+// CI runs backend tests before building the web app. Use the same esbuild
+// options in a private directory so no previous dist output can affect this test.
+const schema = "bundle_" + randomUUID().replaceAll("-", "");
+let admin: pg.Client,
+  dir: string,
+  child: ChildProcess | undefined,
+  origin: string,
+  url: string;
+const clients = new Set<Client>();
+async function stop() {
+  await Promise.all([...clients].map((c) => c.close()));
+  clients.clear();
+  if (child && child.exitCode === null && !child.signalCode) {
+    const done = once(child, "exit");
+    child.kill();
+    await done;
+  }
+  child = undefined;
+}
+async function start() {
+  child = fork("tests/backend/serve-bundle.mjs", [dir + "/api/index.mjs"], {
+    execArgv: [],
+    env: { DATABASE_URL: url, VERCEL: "1", VERCEL_ENV: "production" },
+  });
+  const processStarted = child;
+  origin = await new Promise<string>((resolve, reject) => {
+    processStarted.once("message", (value) => resolve(String(value)));
+    processStarted.once("exit", () =>
+      reject(Error("Handler stopped before listening")),
+    );
+    processStarted.once("error", reject);
+  });
+}
+beforeAll(async () => {
+  if (!process.env.DATABASE_URL)
+    throw Error("Use a disposable PostgreSQL database");
+  const connection = new URL(process.env.DATABASE_URL);
+  admin = new pg.Client({ connectionString: connection.href });
+  await admin.connect();
+  await admin.query("create schema " + schema);
+  connection.searchParams.set("options", "-c search_path=" + schema);
+  url = connection.href;
+  await mkdir("dist", { recursive: true });
+  dir = await mkdtemp(resolve("dist/b2-"));
+  await mkdir(dir + "/api");
+  await copyFile("api/index.mjs", dir + "/api/index.mjs");
+  await build({
+    entryPoints: ["server/integration/vercel.ts"],
+    bundle: true,
+    platform: "node",
+    packages: "external",
+    format: "esm",
+    outfile: dir + "/dist/app.mjs",
+  });
+  await start();
+}, 20000);
+afterAll(async () => {
+  await stop();
+  if (dir) await rm(dir, { recursive: true, force: true });
+  if (admin) {
+    try {
+      await admin.query("drop schema if exists " + schema + " cascade");
+    } finally {
+      await admin.end();
+    }
+  }
+});
+const profile = { city: "Bengaluru", diet: "veg", allergens: [], budget: 500 };
+async function issue(allergens: string[] = []) {
+  const res = await fetch(origin + "/api/eval/token", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": "192.0.2.20",
+    },
+    body: JSON.stringify({ ...profile, allergens }),
+  });
+  expect(res.status).toBe(200);
+  const result = await res.json();
+  expect(Object.keys(result)).toEqual(["token"]);
+  return String(result.token);
+}
+async function connect(token: string) {
+  const c = new Client({ name: "bundle-test", version: "1" });
+  clients.add(c);
+  await c.connect(
+    new StreamableHTTPClientTransport(new URL(origin + "/mcp"), {
+      requestInit: { headers: { Authorization: "Bearer " + token } },
+    }),
+  );
+  return async (name: string, args: Record<string, unknown> = {}) =>
+    CallToolResultSchema.parse(await c.callTool({ name, arguments: args }));
+}
+it("initializes on concurrent cold requests, enforces owner guards and persists one order across a reseeding process restart", async () => {
+  const ready = await Promise.all(
+    ["/api/ready", "/api/health", "/api/ready"].map((p) => fetch(origin + p)),
+  );
+  for (const r of ready) {
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true });
+  }
+  expect(
+    (
+      await fetch(origin + "/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      })
+    ).status,
+  ).toBe(401);
+  const [a, b] = await Promise.all([issue(), issue(["soy"])]);
+  expect(a === b).toBe(false);
+  const owner = await connect(a),
+    other = await connect(b);
+  const list = await [...clients][0].listTools();
+  expect(list.tools.map((t) => t.name).sort()).toEqual([
+    "add_to_cart",
+    "cancel_order",
+    "get_menu",
+    "place_order",
+    "preview_order",
+    "search_restaurants",
+    "track_order",
+    "view_cart",
+  ]);
+  const edit = { dish_id: "D0455", quantity: 1 };
+  expect((await other("add_to_cart", edit)).structuredContent).toMatchObject({
+    error: { code: "ALLERGEN_CONFLICT" },
+  });
+  expect((await owner("add_to_cart", edit)).structuredContent).toMatchObject({
+    total: 286,
+  });
+  expect((await owner("add_to_cart", edit)).structuredContent).toMatchObject({
+    error: { code: "BUDGET_EXCEEDED" },
+  });
+  expect((await other("view_cart")).structuredContent).toMatchObject({
+    total: 0,
+    revision: 0,
+  });
+  const review = await owner("preview_order");
+  const confirmation_id = review.structuredContent?.confirmation_id;
+  expect(typeof confirmation_id).toBe("string");
+  expect(
+    (await other("place_order", { confirmation_id })).structuredContent,
+  ).toMatchObject({ error: { code: "NO_MATCH" } });
+  const second = await connect(a);
+  const attempts = await Promise.all([
+    owner("place_order", { confirmation_id }),
+    second("place_order", { confirmation_id }),
+  ]);
+  expect(attempts.filter((r) => r.isError)).toHaveLength(1);
+  expect(attempts.find((r) => r.isError)?.structuredContent).toMatchObject({
+    error: { code: "ALREADY_USED" },
+  });
+  const order_id = attempts.find((r) => !r.isError)?.structuredContent
+    ?.order_id;
+  expect(typeof order_id).toBe("string");
+  await stop();
+  // Remove one unused fixture solely inside the test schema to force cold reseed.
+  expect(
+    (await admin.query("delete from " + schema + ".dishes where id='D3000'"))
+      .rowCount,
+  ).toBe(1);
+  await start();
+  expect((await fetch(origin + "/api/ready")).status).toBe(200);
+  const resumed = await connect(a),
+    stranger = await connect(b);
+  for (const name of ["track_order", "cancel_order"]) {
+    expect(
+      (await stranger(name, { order_id })).structuredContent,
+    ).toMatchObject({ error: { code: "NO_MATCH" } });
+  }
+  expect(
+    (await resumed("track_order", { order_id })).structuredContent,
+  ).toMatchObject({ total: 286, cancellable: true });
+  expect(
+    (await resumed("cancel_order", { order_id })).structuredContent,
+  ).toMatchObject({ status: "CANCELLED" });
+  expect(
+    (await resumed("track_order", { order_id })).structuredContent,
+  ).toMatchObject({ status: "CANCELLED", cancellable: false });
+  expect((await resumed("view_cart")).structuredContent).toMatchObject({
+    total: 0,
+    revision: 2,
+  });
+  expect(
+    (await admin.query("select count(*)::int n from " + schema + ".orders"))
+      .rows[0].n,
+  ).toBe(1);
+}, 30000);
+it("separates Vercel login quotas by the closest forwarded address only", async () => {
+  const login = async (ip: string) =>
+    (
+      await fetch(origin + "/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip },
+        body: "{}",
+      })
+    ).status;
+  for (let i = 0; i < 20; i++) expect(await login("192.0.2.1")).toBe(422);
+  expect(await login("192.0.2.8, 192.0.2.1")).toBe(429);
+  expect(await login("192.0.2.2")).toBe(422);
+});
