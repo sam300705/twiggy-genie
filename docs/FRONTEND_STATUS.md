@@ -12,3 +12,11 @@
 ## F3 acknowledged · post-submission freeze
 
 Worker 2 fast-forwarded clean worker/frontend to v1.1 reference 1c4244f81f2c8df1ceec62978e2df6d2104d80a4 after reviewing Captain a465a6a and backend 8239f0f. Public homepage GET blocked before TLS by proxy CONNECT 403. All four public checks unverified. Local regression checks pending on disposable data. No release or deployment changes.
+
+### F3 · Ready for Captain review · issue #6
+
+Implementation 6c2b8fac86baa993d5ccd54783f87ac9c8b38410. Reviewed main 1c4244f, Captain 861a90a then 16a49d5, backend ca774ee. Three reproduced UI fixes cover catalog retries, unavailable history and stale menus after chat. No dependency or shared contract changes.
+
+Local final counts 27 passed, 0 failed, 0 skipped including 5 Vitest checks, 4 Captain browser widths, 1 journey, 2 account runs, 10 recovery cases, 4 C3 cases and 1 local bundle smoke check. npm run check and npm run build passed. Four public checks unverified due to proxy CONNECT 403 before TLS. [Commands, before/after results and sanitized evidence](frontend/F3.md).
+
+Captain to review exact SHA on captain/integration and independently verify public reads from an authorized network. No production changes authorized. Preserve the submitted URL and release.
