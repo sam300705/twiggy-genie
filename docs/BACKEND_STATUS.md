@@ -1,1 +1,1 @@
-B1 backend pending. See TEAM_CONTRACT.
+B1 Worker 1 worker/backend in progress against v1 194b39d. Reviewed main and frontend 194b39d and Captain 44925af, acknowledged C2. DB milestone 2ce9dc0 exports migrate and seed. npm ci and npm run check passed. Local PostgreSQL migrate + seed twice passed, 3000 dishes. No suites or live tests yet. Next auth, shared commerce, REST and SDK transport. No dependency changes.
