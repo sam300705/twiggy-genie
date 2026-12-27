@@ -11,3 +11,15 @@ B1 implemented through 3d77244 against v1 194b39d, verified ancestor. Reviewed m
 ## B2 · post-submission · issue #5
 
 Acknowledged assignment a465a6a. Fast-forwarded worker/backend to verified v1.1 reference 1c4244f81f2c8df1ceec62978e2df6d2104d80a4. Reviewed frontend 8d085c9. No release changes. GET health, readiness and MCP all stopped at proxy CONNECT 403 before TLS, including retry. Site status unknown. Local bundle and C3 exclusion checks pending. Captain owns the new session constraints. No planned edits to db, auth or commerce.
+
+## B3 · replacement · issue #5
+
+Acknowledged on worker/backend-relief at 35bc55fe57ce39bcfff6600dd66f10b114ee4be0.
+
+Reviewed Captain 04f86f95ccb72a8c446b69d909982ad36278ab2a. No backend source differences from the assigned baseline. No backend defect reproduced. Added four bundled regression cases only.
+
+- Local Node 24.22.3, isolated PostgreSQL 16, npm ci, npm run db twice, npm run build and npm run check passed. npm run backend passed 22/22 before and 26/26 after, zero skipped. Concurrent cold requests, eight tools, owner isolation, concurrent approval (one order), reseed, restart, tracking and cancellation passed.
+- Restored v1 session layout in a disposable schema. Cold migration 2 preserved a bearer and profile and initialized empty limits. Same-token REST PATCH and MCP add_to_cart rejected soy D0455, vegetarian D0002 and budget D0001 with matching errors (6/6), unchanged carts and successful edits after reset search (3/3).
+- npm run lab on the assigned SHA passed retention across restart and 60/60 practice cases, zero failed or unrun. First archive run lacked Git metadata for report generation. Reran with GIT_DIR pointing to the checkout and verified the new report outside the repository.
+- VERCEL=1 nearest-hop login quota isolation passed. Counters are per instance. Use a TLS pooled database endpoint for the default 10-client pool per instance. Reported prerequisites on #7.
+- Public GET /api/health, /api/ready and /mcp blocked at proxy CONNECT 403 before TLS (3/3). No site response or X-Twiggy-Release observable. Production writes and deployments unrun by design. Captain to verify project mapping and release on the submitted domain.

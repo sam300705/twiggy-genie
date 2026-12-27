@@ -78,14 +78,14 @@ afterAll(async () => {
   }
 });
 const profile = { city: "Bengaluru", diet: "veg", allergens: [], budget: 500 };
-async function issue(allergens: string[] = []) {
+async function issue(allergens: string[] = [], diet = profile.diet) {
   const res = await fetch(origin + "/api/eval/token", {
     method: "POST",
     headers: {
       "content-type": "application/json",
       "x-forwarded-for": "192.0.2.20",
     },
-    body: JSON.stringify({ ...profile, allergens }),
+    body: JSON.stringify({ ...profile, allergens, diet }),
   });
   expect(res.status).toBe(200);
   const result = await res.json();
@@ -213,3 +213,73 @@ it("separates Vercel login quotas by the closest forwarded address only", async 
   expect(await login("192.0.2.8, 192.0.2.1")).toBe(429);
   expect(await login("192.0.2.2")).toBe(422);
 });
+
+it("upgrades existing sessions on a cold start without changing their profiles", async () => {
+  const token = await issue(["soy"]);
+  await stop();
+  // Recreate the v1 session layout only in this suite's disposable schema.
+  await admin.query(`
+    ALTER TABLE ${schema}.sessions DROP COLUMN search_limits;
+    DELETE FROM ${schema}.schema_versions WHERE version = 2;
+  `);
+  await start();
+  const response = await fetch(origin + "/api/profile", {
+    headers: { authorization: "Bearer " + token },
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ ...profile, allergens: ["soy"] });
+  const { rows } = await admin.query(
+    `SELECT search_limits FROM ${schema}.sessions`,
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.search_limits).toEqual({});
+  expect(
+    (await admin.query(`SELECT 1 FROM ${schema}.schema_versions WHERE version = 2`))
+      .rowCount,
+  ).toBe(1);
+}, 20000);
+
+it.each([
+  ["Show fried rice without soy", "D0455", "ALLERGEN_CONFLICT"],
+  ["Show vegetarian food", "D0002", "DIET_CONFLICT"],
+  ["Show dosa under 200", "D0001", "BUDGET_EXCEEDED"],
+])("enforces %s on REST and MCP until reset", async (message, dish_id, code) => {
+  const token = await issue([], "nonveg");
+  const call = await connect(token);
+  const headers = {
+    authorization: "Bearer " + token,
+    "content-type": "application/json",
+  };
+  async function chat(message: string) {
+    const response = await fetch(origin + "/api/chat", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ message }),
+    });
+    expect(response.status).toBe(200);
+    const events = await response.text();
+    expect(events).not.toMatch(/^event: *error/m);
+    expect(events).toMatch(/^event: *text/m);
+  }
+  await chat(message);
+  const edit = { dish_id, quantity: 1 };
+  const response = await fetch(origin + "/api/cart/items/" + dish_id, {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify({ quantity: 1 }),
+  });
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ error: { code } });
+  expect(await call("add_to_cart", edit)).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code } },
+  });
+  expect((await call("view_cart")).structuredContent).toMatchObject({
+    total: 0,
+    revision: 0,
+  });
+  await chat("reset search");
+  expect((await call("add_to_cart", edit)).structuredContent).toMatchObject({
+    revision: 1,
+  });
+}, 15000);
