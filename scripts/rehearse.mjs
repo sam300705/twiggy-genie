@@ -147,6 +147,12 @@ try {
     ),
     "First-turn regression",
   );
+  for (const id of [10, 20, 34])
+    assert.equal(
+      results.find((row) => row.id === id)?.outcome,
+      "full",
+      "Inventory conflict regression in case " + id,
+    );
   ts("tests/integration/continuations.ts");
   ts("tests/integration/chat-recovery.ts");
   ts(

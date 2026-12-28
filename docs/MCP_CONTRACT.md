@@ -5,3 +5,5 @@ preview_order binds owner, address, profile and exact cart. At 2001 step 1 steps
 v1.1 additive Search.price_band optional integer 1–4, also accepted on GET restaurants. No migration.
 
 An empty search_restaurants result may include `blocking_allergen` when every otherwise eligible matching dish lists the same excluded allergen. Omission does not establish safety or explain missing inventory. Excluded dishes stay out of results.
+
+When a cuisine was requested, search_restaurants may return `cuisine_unavailable: true` if there are no open menus for that cuisine in the customer's city. This check precedes dish, diet, allergen, budget and pagination filters. An empty filtered page alone does not establish absence.

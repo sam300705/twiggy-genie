@@ -163,7 +163,7 @@ try {
     await check(
       "truncated stream after real placement",
       width,
-      async ({ page, click, ready, send, alert, dialog }) => {
+      async ({ page, button, click, ready, send, alert, dialog }) => {
         await send(rice);
         await click("Add D0452");
         await ready();
