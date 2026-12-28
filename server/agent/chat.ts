@@ -21,7 +21,9 @@ import {
   hasReference,
   type Meal,
 } from "./intent.js";
+import { intent, planTurn, planningText, type Plan } from "./planner.js";
 interface State {
+  plan?: Plan;
   meal?: Meal;
   policy?: string;
   requireId?: boolean;
@@ -89,6 +91,8 @@ export async function chatRouter() {
             [key],
           )
         ).rows[0].state;
+        if ("message" in body.data)
+          body.data.message = planningText(body.data.message, state.plan);
         const p = await sessionProfile(
           user,
           "message" in body.data ? body.data.message : "",
@@ -152,6 +156,7 @@ async function turn(
     });
     if ("confirmation_id" in result) return review(result);
     s.order = result.order_id;
+    delete s.plan;
     delete s.meal;
     delete s.focus;
     delete s.options;
@@ -167,6 +172,7 @@ async function turn(
   const changed = !!s.options?.length && s.policy !== policy;
   delete s.pending;
   if (/^reset search[.!?]*$/i.test(body.message)) {
+    delete s.plan;
     delete s.meal;
     delete s.policy;
     delete s.requireId;
@@ -175,6 +181,14 @@ async function turn(
     return say(
       "Temporary filters cleared. Your profile and cart are unchanged.",
     );
+  }
+  const planning = intent(body.message, p, s.plan);
+  if (planning) {
+    delete s.options;
+    delete s.focus;
+    delete s.meal;
+    delete s.plan;
+    s.requireId = true;
   }
   if (
     city.options.some(
@@ -211,11 +225,64 @@ async function turn(
   const cart = await call("view_cart", {});
   const staleCart = s.revision !== undefined && s.revision !== cart.revision;
   if (s.revision !== cart.revision) {
+    delete s.plan;
     delete s.meal;
     delete s.focus;
     delete s.options;
     s.revision = cart.revision;
   }
+  if (planning) {
+    if (cart.items.length)
+      return say(
+        "Your cart already has items. Please review or clear it yourself before choosing a meal. Nothing changed.",
+      );
+    if (typeof planning === "string") return say(planning);
+    if (staleCart)
+      return say("Your cart changed. Please request a fresh meal plan.");
+    const { meals, next } = await planTurn(planning, p, call);
+    s.plan = next;
+    if (!meals.length) {
+      const filters = [
+        p.diet,
+        ...p.allergens.map((a) => "without " + a),
+        p.budget != null ? "₹" + p.budget + " total" : "",
+        planning.eta != null ? planning.eta + " min" : "",
+        planning.heat,
+      ].filter(Boolean);
+      return say(
+        "No verified meal for " +
+          planning.diners +
+          " servings in the menus checked (" +
+          filters.join(", ") +
+          "). Would you like to try another restaurant with the same restrictions?",
+      );
+    }
+    emit("meal_suggestions", { cart_revision: cart.revision, meals });
+    return say(
+      meals
+        .map(
+          (m, i) =>
+            i +
+            1 +
+            ". " +
+            m.restaurant_name +
+            " — " +
+            m.items.map((d) => d.quantity + " × " + d.name).join(", ") +
+            ". " +
+            m.reason,
+        )
+        .join("\n") +
+        "\nPortion sizes vary. Confirm allergies with the restaurant. Use the meal button to add a plan.",
+    );
+  }
+  if (
+    s.plan &&
+    /^(?:add|replace|switch|make it|remove|double|first|second|third|d\d)/.test(
+      t,
+    )
+  )
+    return say("Please choose a meal with its button. Your cart is unchanged.");
+  delete s.plan;
   if (/^(?:something nice|surprise me|anything)$/.test(t)) {
     const question = cart.items.length
       ? "Would you like another dish from the same restaurant or a review of your cart?"
