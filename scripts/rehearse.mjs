@@ -14,6 +14,17 @@ const root = git("rev-parse", "--show-toplevel");
 assert.equal(process.cwd(), root, "Start at repository root");
 assert.equal(git("status", "--porcelain"), "", "Commit the candidate first");
 const sha = git("rev-parse", "HEAD");
+const sprint3 = process.argv.includes("--sprint3");
+const mealSuites = ["frontend/meals", "frontend/voice"];
+if (sprint3) {
+  const missing = mealSuites.filter(
+    (file) => !git("ls-files", "--", "tests/" + file + ".mjs"),
+  );
+  assert(
+    !missing.length,
+    "Missing Sprint 3 browser suites: " + missing.join(", "),
+  );
+}
 const db = new URL(process.env.DATABASE_URL);
 assert(
   ["localhost", "127.0.0.1"].includes(db.hostname),
@@ -105,6 +116,7 @@ try {
     "frontend/filters",
     "frontend/recovery",
     "frontend/discovery",
+    ...(sprint3 ? mealSuites : []),
   ])
     run("node", "tests/" + file + ".mjs");
   run("npm", "run", "eval");
@@ -137,7 +149,9 @@ try {
   ts("tests/integration/continuations.ts");
   ts(
     "scripts/audit-language.mjs",
-    ...(process.argv.includes("--strict-language") ? ["--strict"] : []),
+    ...(sprint3 || process.argv.includes("--strict-language")
+      ? ["--strict"]
+      : []),
   );
   assert.equal(
     git("rev-parse", "HEAD"),

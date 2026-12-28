@@ -186,3 +186,39 @@ it("requires normal review and two explicit approvals above ₹2000", async () =
   await api.post(path).set(auth).send(m).expect(200);
   expect((await api.get("/api/cart").set(auth)).body.items).toEqual([]);
 });
+
+it("rejects a menu price change even when the combined total stays the same", async () => {
+  const auth = await login({ budget: 514 });
+  const submitted = meal();
+  // Change current inventory, keeping the customer's request untouched.
+  const shift =
+    "update dishes set paise = paise + case id when 'D0452' then $1::int else -$1::int end where id in ('D0452','D0459')";
+  await pool.query(shift, [100]);
+  try {
+    const res = await api.post(path).set(auth).send(submitted).expect(409);
+    expect(res.body.error.code).toBe("MEAL_CHANGED");
+    await untouched(auth);
+  } finally {
+    await pool.query(shift, [-100]);
+  }
+});
+
+it("serializes a meal against a competing single-item edit without mixing carts", async () => {
+  const auth = await login();
+  const [bundle, single] = await Promise.all([
+    api.post(path).set(auth).send(meal()),
+    api
+      .patch("/api/cart/items/D0451")
+      .set(auth)
+      .send({ quantity: 1, expected_revision: 0, request_id: randomUUID() }),
+  ]);
+  expect([bundle.status, single.status].sort()).toEqual([200, 409]);
+  const winner = bundle.status === 200 ? bundle : single;
+  const cart = (await api.get("/api/cart").set(auth).expect(200)).body;
+  expect(cart).toEqual(winner.body);
+  expect(cart.revision).toBe(1);
+  expect(cart.total).toBe(bundle.status === 200 ? 514 : 286);
+  expect(
+    (await api.get("/api/orders").set(auth).expect(200)).body.orders,
+  ).toEqual([]);
+});
