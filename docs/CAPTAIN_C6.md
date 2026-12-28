@@ -1,6 +1,6 @@
 # Captain C6 · Full ownership handover
 
-The owner has transferred all remaining Twiggy Genie work to you. This is the active handover for [sam300705/twiggy-genie](https://github.com/sam300705/twiggy-genie). You own implementation, review, integration, production readiness, release and reporting. Complete routine decisions and subtasks independently. The two worker briefs below are now your work packages. If a worker delivers later, review and reconcile that work before duplicating it. Do not wait indefinitely for coworkers.
+The owner has transferred all remaining Twiggy Genie work to you. [Sprint 3 implementation, verification and remaining risks](sprint-3/CAPTAIN_REPORT.md) supersede the original task list below. This was the handover for [sam300705/twiggy-genie](https://github.com/sam300705/twiggy-genie). You own implementation, review, integration, production readiness, release and reporting. Complete routine decisions and subtasks independently. The two worker briefs below are now your work packages. If a worker delivers later, review and reconcile that work before duplicating it. Do not wait indefinitely for coworkers.
 
 ## First five minutes
 

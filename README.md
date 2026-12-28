@@ -1,12 +1,12 @@
 # Twiggy Genie
 
-**[Incoming Captain C6 — full ownership and remaining tasks](docs/CAPTAIN_C6.md)**
+**[Sprint 3 results and release checks](docs/sprint-3/CAPTAIN_REPORT.md)**
 
 **[Sprint 3 · Meal planning, assignments and release checks](docs/sprint-3/README.md)**
 
 [Captain C5 handover and release evidence](docs/CAPTAIN_C5.md)
 
-A food concierge for a simulated Indian delivery marketplace. Browse 120 restaurants and 3,000 dishes, edit a cart in chat, and approve an itemized bill. REST and eight MCP tools share the same PostgreSQL checkout. There are no real deliveries or payments.
+A food concierge for a simulated Indian delivery marketplace. Plan a meal for 2–10 people, compare up to three options and add one complete meal to an empty cart. Type in English, Hindi or Hinglish, or review a voice draft in a supported browser. Browse 120 restaurants and 3,000 dishes, edit a cart in chat, and approve an itemized bill. REST and eight MCP tools share the same PostgreSQL checkout. There are no real deliveries or payments.
 
 ![Twiggy Genie home](docs/screens/home.png)
 

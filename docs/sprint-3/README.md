@@ -1,12 +1,14 @@
 # Sprint 3 · Plan a meal, compare it and add it safely
 
+See the [combined report](CAPTAIN_REPORT.md), [backend results](BACKEND_REPORT.md) and [frontend results](FRONTEND_REPORT.md). The original assignment follows.
+
 The starting application is [891ba59](https://github.com/sam300705/twiggy-genie/commit/891ba59). [Sprint 2 evidence](../sprint-2/CAPTAIN_REPORT.md), [CI](https://github.com/sam300705/twiggy-genie/actions/runs/52328059309) and [production verification](https://github.com/sam300705/twiggy-genie/actions/runs/52328059306) are the baseline. Both coworkers start from current main containing this directory. Record the actual base SHA.
 
 | Owner | Whole assignment | Branch | Status |
 | --- | --- | --- | --- |
-| [Captain](CAPTAIN.md) | Shared types, atomic cart, transaction safety, diagnostics, independent tests, integration and release | captain/integration | Initial implementation at cc29b56 |
-| [Coworker 1](BACKEND.md) | Multilingual meal planning, session personalization, constrained combinations, grounded alternatives, adversarial and performance tests | sprint3/meal-planner | Ready to dispatch |
-| [Coworker 2](FRONTEND.md) | Accessible meal comparison, cart review, voice drafts, multilingual guidance, stale state and recovery tests | sprint3/meal-experience | Ready to dispatch |
+| [Captain](CAPTAIN.md) | Shared types, atomic cart, transaction safety, diagnostics, independent tests, integration and release | captain/integration | Integrated and tested |
+| [Coworker 1](BACKEND.md) | Multilingual meal planning, session personalization, constrained combinations, grounded alternatives, adversarial and performance tests | shared checkout | Integrated in bb29347 |
+| [Coworker 2](FRONTEND.md) | Accessible meal comparison, cart review, voice drafts, multilingual guidance, stale state and recovery tests | shared checkout | Integrated in 40148d1 |
 
 ## Milestones for all three owners
 
