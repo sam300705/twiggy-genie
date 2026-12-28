@@ -2,24 +2,24 @@
 
 ## Start here, next captain
 
-This is the active plan after [the C4 handover](CAPTAIN_C5.md). The last verified application baseline is documented in [release 0f9f04e](releases/0f9f04e/verification.md). The local starting commit was a766ab2. Fetch main, compare branch tips and open PRs, and check for existing work before assigning or merging. Start new work from main containing this document. Older worker branches are historical.
+This is the active plan after [the C4 handover](CAPTAIN_C5.md). The combined candidate is documented in [C5 verification](releases/b8a0dbb/verification.md). The historical baseline is in [release 0f9f04e](releases/0f9f04e/verification.md). The local starting commit was a766ab2. Fetch main, compare branch tips and open PRs, and check for existing work before assigning or merging. Start new work from main containing this document. Older worker branches are historical.
 
 | Priority | Owner and brief | Status and acceptance |
 | --- | --- | --- |
-| P0 | Captain · integration | [Readiness checks](C5_READINESS.md) passed locally. Await both patches. Review separately, then run the combined release checks below. |
-| P0 | [Backend prompt](C5_BACKEND.md) · `c5/dessert-recall` | In progress per owner. Require strict audit success and a real chat regression test. |
-| P0 | [Frontend prompt](C5_FRONTEND.md) · `c5/checkout-clarity` | In progress per owner. Require keyboard and expiry tests plus proof that repeated clicks cannot place duplicate orders. |
+| P0 | Captain · integration | Integrated at b8a0dbb. See [evidence and evaluator correction](releases/b8a0dbb/verification.md). Verify Actions on the release SHA. |
+| P0 | [Backend prompt](C5_BACKEND.md) · `c5/dessert-recall` | Issue 5 patch applied as f820b50. Strict audit and chat regression passed. |
+| P0 | [Frontend prompt](C5_FRONTEND.md) · `c5/checkout-clarity` | 8f50c52 integrated. Keyboard, expiry, repeated clicks and real two-step checkout passed locally. |
 | P1 | Backend and captain | Test English, Hindi and Hinglish corrections across turns. Verify retained exclusions, quantities, explicit reset, MCP interoperability and safe retries. |
 | P2 | Frontend and captain | Compare recommendations, show price and allergen evidence, and test mobile recovery. Measure completion and errors on the same journeys before and after. |
 | P3 | Captain | Consider opt-in voice, model routing or indexes only after measuring comprehension gaps or latency. Preserve key-free operation. |
 
 Update the table when work changes hands. Record branch, PR or patch, commit, tests, remaining risks and next owner. Keep production release evidence separate from local results.
 
-## Local baseline and open issue
+## Historical baseline
 
-On a766ab2 in limited mode, type checking, build, 9 handoff checksums, 47 tests and Chromium checkout with cancellation at 320, 390, 768 and 1440 px passed. Local readiness returned OK. Production readiness remains unknown because the network proxy returned HTTP 403. No new live benchmark or deployment was verified.
+On a766ab2 in limited mode, type checking, build, 9 handoff checksums, 47 tests and Chromium checkout with cancellation at 320, 390, 768 and 1440 px passed. Local readiness returned OK. Direct verification was unavailable because the network proxy returned HTTP 403. No new live benchmark or deployment was verified.
 
-Run `node --import tsx scripts/audit-desserts.mjs` from the root after npm ci. Add `--strict` to enforce full recall. Strict mode currently fails with 20 missed Pune rows and zero extra matches. Keep this check separate from the official evaluator.
+Run `node --import tsx scripts/audit-desserts.mjs` from the root after npm ci. Add `--strict` to enforce full recall. Before f820b50 strict mode failed with 20 missed Pune rows and zero extra matches. Keep this check separate from the official evaluator.
 
 ## Team rules
 
