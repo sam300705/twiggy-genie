@@ -937,10 +937,11 @@ export function Shop({
             ) : (
               <Sparkles aria-hidden />
             )}
+            {/* showModal makes the background inert. Disabling the composer
+                here would blur it before Sheet captures the return target. */}
             <input
               ref={composer}
               aria-label="Message Genie"
-              disabled={!!panel}
               maxLength={500}
               placeholder="Ask Genie for a meal…"
               value={draft}
