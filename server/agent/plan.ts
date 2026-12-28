@@ -1,3 +1,4 @@
+import type { Meal } from "./intent.js";
 import { interpret, servings } from "./language.js";
 import type { Dish, Profile } from "../../shared/contracts/index.js";
 
@@ -28,7 +29,7 @@ function dishWords(food: string) {
     .filter((w) => dishTerms.has(w));
 }
 
-export function constraints(text: string, p: Profile) {
+export function constraints(text: string, p: Profile, meal?: Meal) {
   const { text: t, restaurant } = interpret(text);
   const caps = Array.from(
     t
@@ -39,11 +40,11 @@ export function constraints(text: string, p: Profile) {
     (m) => Number(m[1] ?? m[2]),
   );
   const budget = Math.min(...caps, p.budget ?? Infinity);
-  const eta = Math.min(
-    ...Array.from(t.matchAll(/(\d+)\s*min/g), (m) => Number(m[1])),
-  );
+  const eta =
+    meal?.eta ??
+    Math.min(...Array.from(t.matchAll(/(\d+)\s*min/g), (m) => Number(m[1])));
   const count = servings(t);
-  const qty = count ?? 1;
+  const qty = meal?.qty ?? count ?? 1;
   const diet: Profile["diet"] =
     p.diet === "jain" || /jain/.test(t)
       ? "jain"
@@ -72,14 +73,14 @@ export function constraints(text: string, p: Profile) {
     ) ||
     (/\bnonveg\b/.test(t) && diet !== "nonveg") ||
     [...avoid].some((a) => new RegExp("\\b" + a + "\\b").test(food));
-  const words = dishWords(food);
-  const dessert = /\b(?:desserts?|sweets?|mithais?)\b(?![ -]+corn\b)/.test(
-    food,
-  );
-  const mild = /\b(?:mild|less spicy|not (?:too )?spicy|non[ -]?spicy)\b/.test(
-    t,
-  );
-  const spicy = !mild && /\bspicy\b/.test(t);
+  const words = meal?.words ?? dishWords(food);
+  const dessert =
+    meal?.dessert ??
+    /\b(?:desserts?|sweets?|mithais?)\b(?![ -]+corn\b)/.test(food);
+  const mild = meal
+    ? meal.heat === "mild"
+    : /\b(?:mild|less spicy|not (?:too )?spicy|non[ -]?spicy)\b/.test(t);
+  const spicy = meal ? meal.heat === "spicy" : !mild && /\bspicy\b/.test(t);
   function safe(d: Dish) {
     return (
       d.eligible &&
