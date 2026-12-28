@@ -1,3 +1,5 @@
+> **Release hold.** The hostname in the historical notes below serves another implementation. Do not probe, deploy to or submit it. [Current release instructions](DEPLOYMENT.md) supersede earlier target and rollout instructions.
+
 # Post-submission assignments
 
 The owner reports submission. The only public target is https://twiggy-genie.vercel.app. Reference commit 1c4244f81f2c8df1ceec62978e2df6d2104d80a4, contracts v1.1. The actual deployed SHA is unknown. Preserve main, domain, Vercel settings and judged data. No deployment, alternate public host, paid service or submission changes. Keep proposed fixes on worker branches for review. Use isolated local data for writes.

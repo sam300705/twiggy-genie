@@ -20,3 +20,18 @@ Implementation 6c2b8fac86baa993d5ccd54783f87ac9c8b38410. Reviewed main 1c4244f, 
 Local final counts 27 passed, 0 failed, 0 skipped including 5 Vitest checks, 4 Captain browser widths, 1 journey, 2 account runs, 10 recovery cases, 4 C3 cases and 1 local bundle smoke check. npm run check and npm run build passed. Four public checks unverified due to proxy CONNECT 403 before TLS. [Commands, before/after results and sanitized evidence](frontend/F3.md).
 
 Captain to review exact SHA on captain/integration and independently verify public reads from an authorized network. No production changes authorized. Preserve the submitted URL and release.
+
+## F4 local verification on integration 1d8f30b
+
+The local service at `http://127.0.0.1:3000` returned `{"ok":true}` on readiness. With disposable identities and system Chromium, all 24 checks below passed. No checks failed or were skipped. Screenshots went to a temporary directory.
+
+| Check | Passed | Coverage |
+|---|---:|---|
+| `npm run frontend` | 5 | Stream handling, review state, high-value guard and variants |
+| `npm run browser` | 4 | Chat checkout and cancellation at 1440, 390, 320 and 768 px |
+| `tests/frontend/journey.mjs` | 1 | Seven widths from 320 to 1440 px, rejected edit, replacement and checkout |
+| `tests/frontend/account.mjs` | 2 | Two approvals and one restored order after reauthentication |
+| `tests/frontend/filters.mjs` | 2 | Stale menu unavailable, price ordering and reset with profile preserved |
+| `tests/frontend/recovery.mjs` | 10 | Keyboard focus, budget and allergy, 503 recovery, interrupted placement and stale review |
+
+Account, filter and recovery checks ran at both 390 and 1440 px. No UI defect reproduced. This run made no public requests to the previously reported submission domain. The earlier release instructions above are historical. Verify project ownership and release identity before any hosted checks.

@@ -23,3 +23,9 @@ Reviewed Captain 04f86f95ccb72a8c446b69d909982ad36278ab2a. No backend source dif
 - npm run lab on the assigned SHA passed retention across restart and 60/60 practice cases, zero failed or unrun. First archive run lacked Git metadata for report generation. Reran with GIT_DIR pointing to the checkout and verified the new report outside the repository.
 - VERCEL=1 nearest-hop login quota isolation passed. Counters are per instance. Use a TLS pooled database endpoint for the default 10-client pool per instance. Reported prerequisites on #7.
 - Public GET /api/health, /api/ready and /mcp blocked at proxy CONNECT 403 before TLS (3/3). No site response or X-Twiggy-Release observable. Production writes and deployments unrun by design. Captain to verify project mapping and release on the submitted domain.
+
+## B3 integration recheck on 1d8f30b
+
+Node 24.22.3 and a private PostgreSQL 16.16 cluster on a Unix socket passed two consecutive `npm run db` runs. Both backend suites passed all 26 tests, including cold migration, REST and MCP policy consistency, quota isolation and concurrent checkout. The bundled handler used a synthetic release identifier.
+
+In an isolated archive of the same commit, `npm run lab` passed session retention across restart and all 60 practice cases with zero failed or unrun. The fresh report identified build `1d8f30b28f863b3d1b8c7d9cd427d6b4783e26a7`. The cluster was stopped after testing. No backend defect was reproduced. These local checks establish no public deployment identity. The previously recorded hostname serves another implementation and must be excluded from this project's release checks.

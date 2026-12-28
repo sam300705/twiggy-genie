@@ -1,6 +1,24 @@
 # Deployment runbook
 
-Only https://twiggy-genie.vercel.app is in scope. The owner reports submission. The owner confirmed organizer permission for fixes on this same URL. Keep the existing project and production alias. The production deployment ID, exact deployed commit and uptime remain unverified.
+## Separate Hobby deployment
+
+Verified on 2026-12-28 UTC. Vercel assigned https://twiggy-genie-sam300705.vercel.app to deployment `dpl_Feh9QcdrQfFk1iaiCoGc5tMzweCZ` in `sam300705s-projects`. Node 24 built `captain/integration` commit `1d8f30b28f863b3d1b8c7d9cd427d6b4783e26a7` with the Neon production binding for `twiggy-genie-db`. This supersedes the initial build without a database.
+
+The live release header and client entry assets matched. Health and readiness returned 200. Chromium completed chat, simulated checkout and cancellation at 1440, 390, 320 and 768 px. The MCP SDK exercised all eight tools with two isolated identities, including allergen and budget enforcement, tracking and cancellation. Anonymous MCP GET returned 405 with Allow POST and anonymous POST returned 401. All five simulated test orders were cancelled.
+
+Production tracks main. Keep the verified integration release in its ancestry.
+
+## Historical submission The earlier hostname serves another implementation. Its frontend matched the [source linked by that site](https://github.com/diyaitis/twiggy-genie/blob/d6863b61935675134963332fce41f2b3b3937b91/README.md), which listed the URL before our first commit. Our [initial handoff](https://github.com/sam300705/twiggy-genie/blob/a465a6a/docs/POST_SUBMISSION.md) recorded an unknown deployed SHA. The team audit found no match among 22 projects and 208 deployments. The actual portal submission remains unverified.
+
+Leave the other project and competition submission untouched. Confirm the submission receipt and any permission to correct it separately.
+
+## Verification
+
+Confirm the project ID, team, Git repository, production branch, exact deployment SHA and assigned alias in Vercel. Use a dedicated database. Never reuse a different project's credentials or data.
+
+The **Verify owned Vercel release** workflow runs after relevant main pushes or manual dispatch on main. The verifier accepts only the confirmed project origin. It refuses redirects.
+
+The check rebuilds the client at the workflow commit, compares homepage entry assets, checks health and readiness JSON, matches the readiness release header to the commit, and checks the MCP method response. Record the deployment ID, verified SHA and URL together before sharing. Run a separate functional check with an isolated demo identity.
 
 ## Existing Vercel project
 
@@ -21,8 +39,3 @@ The integration branch requires migration 2. Verify it twice on a disposable cop
 | GET /mcp | 401 | 405 with Allow POST |
 
 An unauthenticated **POST** to MCP should return 401. Keep GET and POST checks separate. The bundled handler sets release identity before initialization when the system SHA is present. Setup failures normally return 503. These observations warrant checking routing and release identity before considering any database edits.
-
-1. Resolve the submitted hostname in the existing Vercel account. Record the project ID, production deployment ID, source commit, production branch and build root privately. Preserve the last working deployment information for rollback.
-2. Compare those settings with this repository. If the project or data belongs to another application, stop. If the source predates this repository, check schema compatibility on a disposable copy before any rollout. Never repoint the domain or reset data.
-3. If the SHA matches, compare the deployment's function list, rewrite destinations, protection and build overrides with vercel.json. Check whether requests reach api/index.mjs in provider logs. For 503 investigate initialization and pooled TLS connectivity separately.
-4. After an authorized repair to this same project, rerun Submitted site smoke test on main. Require the exact intended main SHA on readiness. Run the identity comparison against the same web source. Record all results on #7. Use isolated local data for fault injection.

@@ -1,56 +1,35 @@
-name: Submitted site smoke test
+name: Verify owned Vercel release
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'api/**'
-      - 'server/**'
-      - 'vercel.json'
-      - 'web/**'
-      - 'package*.json'
-      - '.github/workflows/production.yml'
-permissions: {}
+      [
+        "api/**",
+        "server/**",
+        "shared/**",
+        "handoff/**",
+        "vercel.json",
+        "web/**",
+        "package*.json",
+        "scripts/verify-release.ts",
+        ".github/workflows/production.yml",
+      ]
+permissions:
+  contents: read
 jobs:
   readiness:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 8
     steps:
-      - name: Check submitted production domain after rollout
-        shell: bash
-        run: |
-          node --input-type=module <<'JS'
-          import {setTimeout as wait} from 'node:timers/promises'
-          const host='https://twiggy-genie.vercel.app'
-          const expected=process.env.GITHUB_SHA
-          async function probe(path) {
-            try {
-              const r=await fetch(host+path,{redirect:'manual',signal:AbortSignal.timeout(12000)})
-              const result=reason=>path+' HTTP '+r.status+' '+reason
-              if(path==='/mcp' && r.status===405)
-                return r.headers.get('allow')==='POST'?null:result('expected Allow POST')
-              if(!r.ok){
-                const code=r.headers.get('x-vercel-error')
-                return result(code && /^[A-Z_]{2,64}$/.test(code)?code:'unexpected status')
-              }
-              if(path==='/mcp')return result('expected GET rejection')
-              if(path==='/')return (await r.text()).includes('Twiggy Genie')?null:result('unexpected homepage')
-              const data=await r.json().catch(()=>null)
-              if(data?.ok!==true)return result(data?'expected ok true':'expected JSON')
-              if(path==='/api/ready'){
-                const revision=r.headers.get('x-twiggy-release')
-                if(!revision)return result('release header missing')
-                if(revision!==expected)return result('release SHA differs from main')
-              }
-              return null
-            } catch {return path+' request failed or timed out'}
-          }
-          for(const delay of [0,30000,60000]){
-            await wait(delay)
-            const failures=(await Promise.all(['/','/api/health','/api/ready','/mcp'].map(probe))).filter(Boolean)
-            if(!failures.length)process.exit(0)
-            console.log((delay===60000?'::error::':'::notice::')+failures.join(' | '))
-          }
-          process.exitCode=1
-          JS
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+      - run: node_modules/.bin/tsx scripts/verify-release.ts
+        env:
+          TWIGGY_ORIGIN: https://twiggy-genie-sam300705.vercel.app

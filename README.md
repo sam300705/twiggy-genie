@@ -4,7 +4,7 @@ A food concierge for a simulated Indian delivery marketplace. Browse 120 restaur
 
 ![Twiggy Genie home](docs/screens/home.png)
 
-**Status** — Tested locally with Node 24, Chromium and PostgreSQL. Gemini is optional and unverified. The owner reports submission. Production smoke failed. See [release evidence](docs/DEPLOYMENT.md). [Evidence](EVALUATION.md) · [Limitations](docs/KNOWN_LIMITATIONS.md) · [Screens](docs/frontend/screens/)
+**Status** — Tested locally with Node 24, Chromium and PostgreSQL. Gemini is optional and unverified. The reported submission URL serves a different implementation. The [separate deployment](https://twiggy-genie-sam300705.vercel.app) passed live checkout and MCP checks. See [release evidence](docs/DEPLOYMENT.md). [Evidence](EVALUATION.md) · [Limitations](docs/KNOWN_LIMITATIONS.md) · [Screens](docs/frontend/screens/)
 
 ## Run
 

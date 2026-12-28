@@ -1,3 +1,5 @@
+> **Release hold.** The hostname in the historical notes below serves another implementation. Do not probe, deploy to or submit it. [Current release instructions](DEPLOYMENT.md) supersede earlier target and rollout instructions.
+
 # Replacement Plus workers · Twiggy Genie
 
 Repository sam300705/twiggy-genie. Both replacements start from tested release ae64d0c462c5b5e46eba45b64c2b3f1ed329ebf4. Earlier backend ca774ee and frontend 193a77c are already integrated. Keep their history. Never reset or push to old worker branches. These assignments supersede their branch instructions. Owner confirmed fixes at the same URL are permitted. Only the Captain promotes to main. The only public target is https://twiggy-genie.vercel.app. No new deployments, aliases, alternate public URLs, paid tools or submission edits.
