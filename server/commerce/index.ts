@@ -81,7 +81,9 @@ async function quote(
   if (strict && reason) {
     // Suggest standalone options only. Never assume permission to substitute.
     const alternatives = await discover(db, p, address, {});
-    const choices = alternatives.restaurants?.slice(0, 2).map((r) => {
+    if (!("restaurants" in alternatives))
+      throw Error("Expected restaurant search");
+    const choices = alternatives.restaurants.slice(0, 2).map((r) => {
       const d = r.dishes[0];
       return d.id + " at " + r.id + " (₹" + d.price + ")";
     });

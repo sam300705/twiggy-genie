@@ -108,6 +108,7 @@ export const outputs = {
       }),
     ),
     next_cursor: text.nullish(),
+    blocking_allergen: text.optional(),
   }),
   get_menu: z.object({ dishes }),
   view_cart: cart,

@@ -54,5 +54,6 @@ jobs:
           curl -fsS --retry 12 --retry-all-errors --retry-delay 1 http://localhost:3000/api/ready
           npm run browser
           npm run eval
+          node_modules/.bin/tsx tests/integration/continuations.ts
       - if: always()
         run: echo "$GITHUB_SHA — ${{ job.status }}. See step logs for failures and skipped suites." >> "$GITHUB_STEP_SUMMARY"

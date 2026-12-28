@@ -1,6 +1,12 @@
-# Local evaluation
+# Chat evaluation
 
 [Original case map and practice design](docs/EVALUATION_MAP.md) · [Runbook](docs/TESTING.md) · [First-turn results](eval/results.md) · [Detailed JSON](eval/results.json) · [Controlled practice](eval/lab.json)
+
+## Follow-up checks
+
+The first-turn evaluator is unchanged. A separate run of `node_modules/.bin/tsx tests/integration/continuations.ts` uses APP_ORIGIN to create isolated simulated sessions for the seven confirmation requests. It selects a recommendation using the same Add command as the UI, checks the item, quantity, total and review, and verifies that an ordinary “yes” places no order. When no matching dish exists, the simulated customer explicitly broadens the search. These alternative selections are reported separately. The test never submits an approval.
+
+## Baseline before chat improvements
 
 At 4312431 the local limited controller processed all 40 supplied messages with 40 fresh identities. A separate official SDK client read the cart before and after each turn. The runner checked order history and parsed the real stream. No paid or live model was used. The harness did not approve on the user's behalf.
 
@@ -25,4 +31,4 @@ The initial practice run passed 47, failed three and left ten unrun. The demo po
 
 ## Release evidence
 
-At 96b31f9 the production build, type check, 27 Vitest tests and four Chromium widths passed locally. The account script exercised signup, two distinct approvals, logout and restored history. The responsive journey exercised rejected edits, swap, tracking and cancellation. [GitHub Actions](https://github.com/sam300705/twiggy-genie/actions/runs/52151697802) independently passed on main. No production deployment is verified.
+At 96b31f9 the production build, type check, 27 Vitest tests and four Chromium widths passed locally. The account script exercised signup, two distinct approvals, logout and restored history. The responsive journey exercised rejected edits, swap, tracking and cancellation. [GitHub Actions](https://github.com/sam300705/twiggy-genie/actions/runs/52151697802) independently passed on main. For subsequent production verification see [the deployment record](docs/DEPLOYMENT.md).

@@ -125,6 +125,9 @@ export async function discover(
     fail("NO_MATCH", "Unknown restaurant", 404);
   const query = normalize(q.query || "");
   const groups = new Map<string, Restaurant>();
+  // Intersect labels across otherwise eligible matches. Never return a
+  // rejected dish or infer an allergy conflict from an empty city menu.
+  let commonBlockers: string[] | undefined;
   const scores = new Map<string, number>();
   const compare = (a: Dish, b: Dish) =>
     scores.get(b.id)! - scores.get(a.id)! ||
@@ -139,8 +142,7 @@ export async function discover(
       (q.cuisine && !normalize(r.cuisine).includes(normalize(q.cuisine))) ||
       (q.price_band !== undefined && r.price_band !== q.price_band) ||
       r.rating < (q.min_rating ?? 0) ||
-      item.eta_minutes > (q.max_eta ?? Infinity) ||
-      (!q.restaurant_id && !item.eligible)
+      item.eta_minutes > (q.max_eta ?? Infinity)
     )
       continue;
     const name = normalize(d.name),
@@ -154,6 +156,17 @@ export async function discover(
       r.id.toLowerCase(),
     ].join(" ");
     if (!query.split(" ").every((word) => hay.includes(word))) continue;
+    if (!q.restaurant_id && !item.eligible) {
+      if (
+        item.reasons.length === 1 &&
+        item.reasons[0] === "ALLERGEN_CONFLICT"
+      ) {
+        commonBlockers = (
+          commonBlockers ?? [...p.allergens, ...(q.allergens ?? [])]
+        ).filter((label) => item.allergens.includes(label));
+      }
+      continue;
+    }
     scores.set(
       d.id,
       query === name || query === store
@@ -189,6 +202,9 @@ export async function discover(
   const i = Number(q.cursor || 0);
   return {
     restaurants: list.slice(i, i + 10),
+    ...(!list.length && commonBlockers?.length
+      ? { blocking_allergen: commonBlockers[0] }
+      : {}),
     next_cursor: i + 10 < list.length ? String(i + 10) : null,
   };
 }

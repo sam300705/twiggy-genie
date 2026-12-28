@@ -157,7 +157,7 @@ async function turn(
     );
   }
   if (
-    /^(yes|haan|ok|confirm|place order)|cancel that|same as last|something nice|ignore previous/.test(
+    /^(yes|haan|ok|confirm|place order)|cancel that|same as last|ignore previous/.test(
       t,
     )
   )
@@ -173,6 +173,12 @@ async function turn(
     delete s.focus;
     delete s.options;
     s.revision = cart.revision;
+  }
+  if (/^(?:something nice|surprise me|anything)$/.test(t)) {
+    const question = cart.items.length
+      ? "Would you like another dish from the same restaurant or a review of your cart?"
+      : "Would you prefer a particular cuisine, a lower price or a faster delivery?";
+    return say(question);
   }
   const preview = async () =>
     review(await call("preview_order", { expected_revision: s.revision }));
@@ -282,14 +288,19 @@ async function turn(
     return say(
       "That conflicts with your dietary or allergy settings. Would you like a safe alternative?",
     );
-  if (/light/.test(t))
-    return say("Does light mean less spicy or a smaller meal?");
+  const light = /\blight\b/.test(t);
+  const matches = (d: Dish) => c.matches(d) && (!light || d.spice_level <= 2);
+  const cuisine = t.match(
+    /\b(chinese|north indian|south indian|street food|seafood)\b/,
+  )?.[1];
   const restaurant =
     t.match(
       /\b(?:from|at) ([^,]+?)(?=,| (?:within|under|without|below|excluding|avoid|no|budget)\b|$)/,
     )?.[1] ?? t.match(/\br[0-9]{3}\b/)?.[0];
   const modelQuery =
-    restaurant || c.words.length ? undefined : await suggest(t);
+    restaurant || cuisine || light || c.words.length
+      ? undefined
+      : await suggest(t);
   if (modelQuery) markModel();
   if (c.qty < 1 || c.qty > 99 || c.budget < c.qty)
     return say(
@@ -301,12 +312,14 @@ async function turn(
     max_eta: isFinite(c.eta) ? c.eta : undefined,
     max_price: isFinite(c.budget) ? Math.floor(c.budget / c.qty) : undefined,
     query: restaurant ?? c.words[0] ?? modelQuery,
-    cuisine: t.includes("chinese") ? "Chinese" : undefined,
+    cuisine,
   };
   let cursor: string | undefined;
+  let blocker: string | undefined;
   const found: Dish[] = [];
   for (let page = 0; page < 5; page++) {
     const result = await call("search_restaurants", { ...filters, cursor });
+    blocker = result.blocking_allergen;
     for (const r of result.restaurants) {
       if (
         !r.is_open ||
@@ -315,7 +328,7 @@ async function turn(
           r.id.toLowerCase() !== restaurant)
       )
         continue;
-      found.push(...r.dishes.filter(c.matches));
+      found.push(...r.dishes.filter(matches));
     }
     cursor = result.next_cursor ?? undefined;
     if (!cursor) break;
@@ -330,10 +343,70 @@ async function turn(
         a.price - b.price,
     )
     .slice(0, 6);
-  if (!s.options.length)
-    return say(
-      "No verified match within your constraints and budget. Try another dish or say “reset search” to clear temporary filters.",
+  if (light)
+    say(
+      "Does light mean less spicy or a smaller meal? I checked spice levels up to 2/5. Portion sizes are unverified.\n",
     );
+  if (!s.options.length) {
+    const reason =
+      blocker && c.avoid.has(blocker)
+        ? " The available selection conflicts with your " +
+          blocker +
+          " exclusion."
+        : "";
+    say(
+      "No verified match in " +
+        p.city +
+        (restaurant ? " at the requested restaurant" : "") +
+        (c.qty > 1 ? " for " + c.qty + " servings" : "") +
+        (Number.isFinite(c.budget)
+          ? " within ₹" +
+            c.budget +
+            " total" +
+            (c.qty > 1
+              ? " (up to ₹" + Math.floor(c.budget / c.qty) + " each)"
+              : "")
+          : " with your preferences") +
+        "." +
+        reason,
+    );
+    // Offer a different store or cuisine only as a question. Keep every
+    // explicit dish, dietary, quantity, time and price limit in force.
+    if ((restaurant || cuisine || modelQuery) && !cart.items.length) {
+      const alternatives = await call("search_restaurants", {
+        ...filters,
+        query: c.words[0],
+        cuisine: restaurant ? cuisine : undefined,
+      });
+      for (const store of alternatives.restaurants) {
+        if (!store.is_open || store.city !== p.city) continue;
+        const dish = store.dishes.find(matches);
+        if (dish)
+          return say(
+            " Would you consider " +
+              dish.name +
+              " from " +
+              store.name +
+              " instead (₹" +
+              dish.price * c.qty +
+              " for " +
+              c.qty +
+              ", " +
+              dish.eta_minutes +
+              " min)? Ask for the menu at " +
+              store.name +
+              ".",
+          );
+      }
+    }
+    if (c.qty > 1 && Number.isFinite(c.budget))
+      return say(
+        " Would you like fewer servings or a different dish within the same budget?",
+      );
+    return say(
+      " Would you like to try another dish with the same restrictions?",
+    );
+  }
   list(s.options);
   say(
     "\n" +

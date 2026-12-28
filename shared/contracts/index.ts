@@ -97,7 +97,11 @@ export interface Search {
 export interface Tools {
   search_restaurants: [
     Search,
-    { restaurants: Restaurant[]; next_cursor?: string | null },
+    {
+      restaurants: Restaurant[];
+      next_cursor?: string | null;
+      blocking_allergen?: string;
+    },
   ];
   get_menu: [Search & { restaurant_id: string }, { dishes: Dish[] }];
   add_to_cart: [Edit, Cart];

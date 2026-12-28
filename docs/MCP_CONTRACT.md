@@ -3,3 +3,5 @@ Stateless Streamable HTTP /mcp bearer. Exactly Tools keys, [input, structuredCon
 add_to_cart {"dish_id":"D0455","quantity":1,"expected_revision":0} increments to revision 1 total 286. set quantity 2 under budget 500 → {"error":{"code":"BUDGET_EXCEEDED","message":"Over budget"}} leaves revision 1 unchanged. set zero removes, replace atomically replaces replace_dish_id with dish_id. Reject stale revisions.
 preview_order binds owner, address, profile and exact cart. At 2001 step 1 steps 2, place_order with first confirmation_id returns new Review step 2 plus code SECOND_CONFIRMATION_REQUIRED. Wait for separate click with fresh ID. Revalidate under lock, consume once. At 2000 only one approval.
 v1.1 additive Search.price_band optional integer 1–4, also accepted on GET restaurants. No migration.
+
+An empty search_restaurants result may include `blocking_allergen` when every otherwise eligible matching dish lists the same excluded allergen. Omission does not establish safety or explain missing inventory. Excluded dishes stay out of results.

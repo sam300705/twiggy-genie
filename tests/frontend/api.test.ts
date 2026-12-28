@@ -53,3 +53,12 @@ it("distinguishes identical dish names and keeps surrounding text", () => {
   expect(result.prose).toBe("Choose a dish.");
   expect(recommendations("Do not add D0452").cards).toEqual([]);
 });
+
+it("keeps requested quantities explicit on the Add button", () => {
+  const line =
+    "1 · Chicken Biryani · D0479 · ₹286 · 19 min · spice 4/5 · allergens: none listed";
+  expect(recommendations(line).cards[0].add).toBe("Add D0479");
+  expect(recommendations(line + "\nQuantity requested: 2.").cards[0].add).toBe(
+    "Add 2 D0479",
+  );
+});

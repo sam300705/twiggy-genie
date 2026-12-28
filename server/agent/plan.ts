@@ -1,4 +1,29 @@
 import type { Dish, Profile } from "../../shared/contracts/index.js";
+
+// Keep dish descriptors separate from restaurant names and preference clauses.
+const dishTerms = new Set(
+  `chicken paneer biryani egg fried rice prawn curry dosa pizza burger special
+   idli dal naan pasta thali mutton fish crab chilli manchurian schezwan hakka
+   noodles masala butter chettinad lemon jeera tikka salad upma sambar vada
+   bhaji chaat roll khichdi quinoa chole paratha jamun rasmalai custard brownie
+   chikki chocolate gulab regular combo large`.split(/\s+/),
+);
+function dishWords(food: string) {
+  const tokens =
+    food
+      .replace(/\b(?:at|from)\s+[a-z]+\s+[a-z]+\s+\d+\b/g, "")
+      .replace(/\bbiriyanis?\b/g, "biryani")
+      .replace(/\bpanir\b/g, "paneer")
+      .replace(/\bdosai\b/g, "dosa")
+      .replace(/\bschezu?an\b/g, "schezwan")
+      .replace(/\bchili\b/g, "chilli")
+      .replace(/\bnoodle\b/g, "noodles")
+      .match(/\b[a-z]+\b/g) ?? [];
+  return tokens
+    .map((w) => (dishTerms.has(w) ? w : w.replace(/s$/, "")))
+    .filter((w) => dishTerms.has(w));
+}
+
 export function constraints(text: string, p: Profile) {
   const t = text
     .toLowerCase()
@@ -18,14 +43,28 @@ export function constraints(text: string, p: Profile) {
     (m) => Number(m[1] ?? m[2]),
   );
   const budget = Math.min(...caps, p.budget ?? Infinity);
-  const eta = Number(t.match(/(\d+)\s*min/)?.[1] ?? Infinity);
+  const eta = Math.min(
+    ...Array.from(t.matchAll(/(\d+)\s*min/g), (m) => Number(m[1])),
+  );
   const count = t.match(
-    /\b(?:order|add|get|for|switch to|replace with)\s+(\d+|one|two|three|four)\b(?!\s*min)/,
+    /(?:^|\b(?:order|add|get|for|switch to|replace with)\s+(?:me\s+)?)(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?!\s*(?:min|ke andar|rupees?|rs\b))/,
   )?.[1];
   const qty = count
     ? /^\d/.test(count)
       ? Number(count)
-      : ["", "one", "two", "three", "four"].indexOf(count)
+      : [
+          "",
+          "one",
+          "two",
+          "three",
+          "four",
+          "five",
+          "six",
+          "seven",
+          "eight",
+          "nine",
+          "ten",
+        ].indexOf(count)
     : 1;
   const diet: Profile["diet"] =
     p.diet === "jain" || /jain/.test(t)
@@ -46,16 +85,11 @@ export function constraints(text: string, p: Profile) {
       avoid.add(match[0].replace(/s$/, ""));
     return "";
   });
-  const words = (
-    food.match(
-      /\b(?:chicken|paneer|biryani|biryanis|egg|fried|rice|prawn|curry|dosas?|pizza|burger|specials?|idli|dal|naan|pasta|thali)\b/g,
-    ) ?? []
-  ).map((w) =>
-    w
-      .replace(/dosas/, "dosa")
-      .replace(/biryanis/, "biryani")
-      .replace(/specials/, "special"),
+  const words = dishWords(food);
+  const mild = /\b(?:mild|less spicy|not (?:too )?spicy|non[ -]?spicy)\b/.test(
+    t,
   );
+  const spicy = !mild && /\bspicy\b/.test(t);
   function safe(d: Dish) {
     return (
       d.eligible &&
@@ -72,7 +106,8 @@ export function constraints(text: string, p: Profile) {
     return (
       safe(d) &&
       words.every((w) => d.name.toLowerCase().includes(w)) &&
-      (!/spicy/.test(t) || d.spice_level >= 3) &&
+      (!spicy || d.spice_level >= 3) &&
+      (!mild || d.spice_level <= 2) &&
       (!/dessert/.test(t) ||
         /jamun|kheer|ice cream|rasmalai|cake|jalebi|halwa|kulfi/i.test(d.name))
     );
