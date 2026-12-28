@@ -148,6 +148,7 @@ try {
     "First-turn regression",
   );
   ts("tests/integration/continuations.ts");
+  ts("tests/integration/chat-recovery.ts");
   ts(
     "scripts/audit-language.mjs",
     ...(sprint3 || process.argv.includes("--strict-language")
