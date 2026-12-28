@@ -1,6 +1,6 @@
 # Captain C5 readiness checkpoint
 
-**Release decision — hold until live verification and coworker integration.** This checkpoint covers application baseline `7730133` plus the captain's test and verification changes. No application logic, evaluation scoring, catalog, schema or customer data changes are included. See the [sprint board](C5_PRODUCTION_SPRINT.md) for ownership.
+**Captain checkpoint passed at 8f5685e. Both coworker changes still need integration and fresh verification.** This checkpoint covers application baseline `7730133` plus the captain's test and verification changes. No application logic, evaluation scoring, catalog, schema or customer data changes are included. See the [sprint board](C5_PRODUCTION_SPRINT.md) for ownership.
 
 ## Evidence from the local run
 
@@ -25,6 +25,6 @@ Run `node_modules/.bin/vitest run tests/integration/checkout-race.test.ts tests/
 
 ## Next captain
 
-1. Check the [owned production workflow](https://github.com/sam300705/twiggy-genie/actions/workflows/production.yml) for the intended main SHA. The cloud network returned HTTP 403 during the readiness probe, so current public health and deployment identity remain unverified. Record the run URL and deployment ID before sign-off.
+1. [Full CI](https://github.com/sam300705/twiggy-genie/actions/runs/52319683817) and [live production verification](https://github.com/sam300705/twiggy-genie/actions/runs/52319683687) both passed on 8f5685e. GitHub Actions verified the served SHA and assets despite the cloud proxy blocking direct checks. The Vercel deployment ID was unavailable. This evidence applies only to that commit. Verify each subsequent application release independently.
 2. Review both worker diffs against the [sprint gates](C5_PRODUCTION_SPRINT.md). The Pune strict audit and the new accessibility journey remain open. Keep the archived evaluator and owner approval requirements unchanged.
 3. Rerun the [test runbook](TESTING.md) on the combined commit. Compare per-case evidence again, keep generated files separate, and record any regressions before release.
