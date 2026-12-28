@@ -6,8 +6,11 @@ const dishTerms = new Set(
    idli dal naan pasta thali mutton fish crab chilli manchurian schezwan hakka
    noodles masala butter chettinad lemon jeera tikka salad upma sambar vada
    bhaji chaat roll khichdi quinoa chole paratha jamun rasmalai custard brownie
-   chikki chocolate gulab regular combo large`.split(/\s+/),
+   chikki chocolate gulab fruit corn regular combo large`.split(/\s+/),
 );
+const dessertName =
+  /^(?:gulab jamun|rasmalai|fruit custard|chocolate brownie|peanut chikki)(?: \((?:regular|large|combo|special)\))?$/i;
+
 function dishWords(food: string) {
   const tokens =
     food
@@ -86,6 +89,7 @@ export function constraints(text: string, p: Profile) {
     return "";
   });
   const words = dishWords(food);
+  const dessert = /\b(?:desserts?|sweets?|mithais?)\b(?![ -]+corn\b)/.test(food);
   const mild = /\b(?:mild|less spicy|not (?:too )?spicy|non[ -]?spicy)\b/.test(
     t,
   );
@@ -108,9 +112,8 @@ export function constraints(text: string, p: Profile) {
       words.every((w) => d.name.toLowerCase().includes(w)) &&
       (!spicy || d.spice_level >= 3) &&
       (!mild || d.spice_level <= 2) &&
-      (!/dessert/.test(t) ||
-        /jamun|kheer|ice cream|rasmalai|cake|jalebi|halwa|kulfi/i.test(d.name))
+      (!dessert || dessertName.test(d.name))
     );
   }
-  return { budget, eta, qty, diet, avoid, words, safe, matches };
+  return { budget, eta, qty, diet, avoid, words, dessert, safe, matches };
 }

@@ -286,7 +286,7 @@ async function turn(
       c.diet !== "nonveg")
   )
     return say(
-      "That conflicts with your dietary or allergy settings. Would you like a safe alternative?",
+      "That conflicts with your dietary or allergy settings. Would you like an alternative with the same restrictions?",
     );
   const light = /\blight\b/.test(t);
   const matches = (d: Dish) => c.matches(d) && (!light || d.spice_level <= 2);
@@ -298,7 +298,7 @@ async function turn(
       /\b(?:from|at) ([^,]+?)(?=,| (?:within|under|without|below|excluding|avoid|no|budget)\b|$)/,
     )?.[1] ?? t.match(/\br[0-9]{3}\b/)?.[0];
   const modelQuery =
-    restaurant || cuisine || light || c.words.length
+    restaurant || cuisine || light || c.dessert || c.words.length
       ? undefined
       : await suggest(t);
   if (modelQuery) markModel();
@@ -347,6 +347,10 @@ async function turn(
     say(
       "Does light mean less spicy or a smaller meal? I checked spice levels up to 2/5. Portion sizes are unverified.\n",
     );
+  const preferences = [
+    c.diet === "nonveg" ? "" : c.diet,
+    ...(c.avoid.size ? ["excluding " + [...c.avoid].join(", ")] : []),
+  ].filter(Boolean);
   if (!s.options.length) {
     const reason =
       blocker && c.avoid.has(blocker)
@@ -355,7 +359,9 @@ async function turn(
           " exclusion."
         : "";
     say(
-      "No verified match in " +
+      "No verified match" +
+        (c.dessert ? " for dessert" : "") +
+        " in " +
         p.city +
         (restaurant ? " at the requested restaurant" : "") +
         (c.qty > 1 ? " for " + c.qty + " servings" : "") +
@@ -367,6 +373,7 @@ async function turn(
               ? " (up to ₹" + Math.floor(c.budget / c.qty) + " each)"
               : "")
           : " with your preferences") +
+        (preferences.length ? " (" + preferences.join(", ") + ")" : "") +
         "." +
         reason,
     );
@@ -393,7 +400,9 @@ async function turn(
               c.qty +
               ", " +
               dish.eta_minutes +
-              " min)? Ask for the menu at " +
+              " min, allergens: " +
+              (dish.allergens.join(", ") || "none listed") +
+              ")? Ask for the menu at " +
               store.name +
               ".",
           );
@@ -411,8 +420,7 @@ async function turn(
   say(
     "\n" +
       [
-        c.diet === "nonveg" ? "" : c.diet,
-        ...(c.avoid.size ? ["excluding " + [...c.avoid].join(", ")] : []),
+        ...preferences,
         Number.isFinite(c.budget) ? "up to ₹" + c.budget : "",
       ]
         .filter(Boolean)
