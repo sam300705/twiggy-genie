@@ -117,12 +117,11 @@ export function Refine({
   total: number;
   draft: (message: string) => void;
 }) {
-  const { budget, diet } = context.effective;
+  const { budget } = context.effective;
   const left = budget == null ? null : Math.round((budget - total) * 100) / 100;
-  const example =
-    left != null && left > 0
-      ? "Show rice under ₹" + left
-      : "Show cheaper " + (diet === "nonveg" ? "" : diets[diet] + " ") + "rice";
+  // Repeating a saved diet or a remaining balance in a chat message
+  // would create new session restrictions that survive profile changes.
+  const example = "Show cheaper rice";
   return (
     <details className="refine">
       <summary>Refine your search · message examples</summary>

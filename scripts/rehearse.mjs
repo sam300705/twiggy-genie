@@ -38,6 +38,7 @@ const admin = new pg.Client({ connectionString: db.href });
 const env = {
   ...process.env,
   APP_ORIGIN: origin,
+  DISCOVERY_EVIDENCE: join(work, "test-results", "discovery"),
   MCP_URL: origin + "/mcp",
   PORT: port,
   GEMINI_API_KEY: "",
@@ -103,6 +104,7 @@ try {
     "frontend/journey",
     "frontend/filters",
     "frontend/recovery",
+    "frontend/discovery",
   ])
     run("node", "tests/" + file + ".mjs");
   run("npm", "run", "eval");

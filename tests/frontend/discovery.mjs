@@ -81,7 +81,10 @@ try {
     await page.locator("[value=peanut]").check();
     await click("Save changes");
     await ready();
-    await send("rice under 300 without soy");
+    await send("सोया के बिना ३०० रुपये के अंदर चावल");
+    await ready();
+    await expect(active).toContainText("peanut, soy");
+    await send("aur sasta dikhao");
     await ready();
     await expect(active).toContainText("peanut, soy");
     await active.click();
@@ -148,6 +151,12 @@ try {
     await shot("quantity");
     await send("rice under 300 at Royal Co 19");
     await ready();
+    // A tighter budget is not permission to reduce two servings to one.
+    await expect(page.locator(".message").last()).toContainText("2 servings");
+    await expect(btn("Add D0452")).toHaveCount(0);
+    await send("एक चावल at Royal Co 19");
+    await ready();
+    await expect(btn("Add D0452")).toBeVisible();
     const read = page.waitForRequest("**/api/search-context");
     await click("Add D0452");
     await ready();
@@ -166,6 +175,15 @@ try {
     expect(preview.ok()).toBe(true);
     await active.click();
     await click("Reset temporary filters");
+    await ready();
+    await expect(active).toContainText("₹9 left");
+    // A draft must not convert the remaining balance into a new whole-cart limit.
+    const refine = page.locator(".refine");
+    if (!(await refine.evaluate((el) => el.open)))
+      await refine.locator("summary").click();
+    await click(/English/);
+    await expect(input).not.toHaveValue(/₹9/);
+    await press("Enter");
     await ready();
     await expect(active).toContainText("₹9 left");
     await active.click();
