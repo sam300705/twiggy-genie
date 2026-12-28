@@ -11,9 +11,12 @@ const browser = await chromium.launch({
     (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
 });
 try {
-  for (const width of [320, 390, 768, 1440]) {
+  // At 200% zoom a 1440×800 display exposes 720×400 CSS pixels.
+  for (const width of [320, 390, 768, 1440, 720]) {
+    const zoomed = width === 720;
     const page = await browser.newPage({
-      viewport: { width, height: 800 },
+      viewport: { width, height: zoomed ? 400 : 800 },
+      deviceScaleFactor: zoomed ? 2 : 1,
       reducedMotion: "reduce",
     });
     page.setDefaultTimeout(10000);
@@ -58,7 +61,8 @@ try {
         ),
       ).toBe(true);
       await page.screenshot({
-        path: evidence + "/" + name + "-" + width + ".png",
+        path:
+          evidence + "/" + name + "-" + (zoomed ? "zoom200" : width) + ".png",
       });
     };
     const tabTo = async (target, reverse = false) => {
@@ -99,17 +103,16 @@ try {
     await press("Enter");
     await expect(dialog.locator(".choice")).toHaveCount(3);
     await shot("comparison");
-    if (width === 1440) {
-      // 200% page zoom on a 1440×800 display gives a 720×400 layout viewport.
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send("Emulation.setDeviceMetricsOverride", {
-        width: 720,
-        height: 400,
-        deviceScaleFactor: 2,
-        mobile: false,
-      });
-      await shot("zoom200");
-      await cdp.send("Emulation.clearDeviceMetricsOverride");
+    if (zoomed) {
+      expect(
+        await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]),
+      ).toEqual([720, 400, 2]);
+      const rows = await dialog
+        .locator(".choice")
+        .evaluateAll((cards) =>
+          cards.map((card) => card.getBoundingClientRect().top),
+        );
+      expect(rows[1]).toBeGreaterThan(rows[0]);
     }
     await press("Escape");
     await expect(compare).toBeFocused();
