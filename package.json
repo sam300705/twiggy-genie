@@ -14,6 +14,7 @@
     "frontend": "vitest run tests/frontend",
     "db": "tsx server/integration/setup.ts",
     "eval": "tsx eval/run.ts",
+    "eval:multi": "tsx eval/multiturn.ts",
     "start": "tsx server/integration/index.ts",
     "practice": "tsx eval/practice.ts",
     "browser": "node tests/integration/browser.mjs",

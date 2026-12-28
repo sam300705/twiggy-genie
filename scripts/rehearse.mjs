@@ -155,6 +155,7 @@ try {
     );
   ts("tests/integration/continuations.ts");
   ts("tests/integration/chat-recovery.ts");
+  run("npm", "run", "eval:multi");
   ts(
     "scripts/audit-language.mjs",
     ...(sprint3 || process.argv.includes("--strict-language")

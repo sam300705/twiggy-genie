@@ -170,7 +170,12 @@ async function turn(
     JSON.stringify([p.city, p.diet, [...p.allergens].sort(), p.budget]),
   );
   const changed = !!s.options?.length && s.policy !== policy;
+  const hadReview = !!s.pending;
   delete s.pending;
+  if (hadReview && /^(yes|haan|ok|confirm|place order)[.!?]*$/.test(t))
+    return say(
+      "Text can’t approve an order. Type “review” to see a fresh bill, then use its confirmation button.",
+    );
   if (/^reset search[.!?]*$/i.test(body.message)) {
     delete s.plan;
     delete s.meal;
