@@ -30,7 +30,14 @@ it("reports an unavailable cuisine only when no open menu exists before filterin
   expect((await lookup("Desserts", true)).cuisine_unavailable).toBe(true);
 });
 
-it.each(["show any dish", "show any dishes", "any dishes"])(
+it.each([
+  "show any dish",
+  "show any dishes",
+  "any dishes",
+  "show me any dishes",
+  "please show any dish",
+  "show any food",
+])(
   "keeps servings, heat and ETA across explicit broadening via %s",
   (phrase) => {
     const original = refine(
@@ -57,3 +64,12 @@ it.each(["show any dish", "show any dishes", "any dishes"])(
     ).toBe(3);
   },
 );
+
+it("allows an explicit restart to drop the old serving count", () => {
+  const original = refine(constraints("rice for ten", profile)).meal;
+  const { meal } = refine(
+    constraints("new search, any food", profile),
+    original,
+  );
+  expect(meal.qty).toBe(1);
+});
