@@ -654,6 +654,7 @@ it("keeps the office serving count until the customer explicitly reduces it", as
     "order 10 paneer biryanis for the office",
     "show me any dishes",
     "show any food",
+    "something else",
   ]) {
     const result = await user.chat(message);
     expect(result.cards).toHaveLength(0);

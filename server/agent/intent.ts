@@ -38,9 +38,9 @@ export function refine(c: Parsed, previous?: Meal, sameStore?: string) {
   // Explicitly widen the choice of dish and venue, not how many people
   // are eating or when the food is needed. Session limits persist separately.
   const restart = /\b(?:new search|start over)\b/.test(t);
-  const alternatives = !restart && /\bany (?:dish(?:es)?|food)\b/.test(t);
-  const broad =
-    restart || alternatives || /\b(?:any meal|something else)\b/.test(t);
+  const alternatives =
+    !restart && /\b(?:any (?:dish(?:es)?|food)|something else)\b/.test(t);
+  const broad = restart || alternatives || /\bany meal\b/.test(t);
   const correction =
     c.corrected || /\b(instead|actually|rather|change to)\b/.test(t);
   const keep = previous && !broad && (!different || correction);

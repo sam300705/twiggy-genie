@@ -37,6 +37,7 @@ it.each([
   "show me any dishes",
   "please show any dish",
   "show any food",
+  "something else",
 ])(
   "keeps servings, heat and ETA across explicit broadening via %s",
   (phrase) => {

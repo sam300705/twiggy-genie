@@ -33,10 +33,15 @@ export function Voice({
   const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   const active = useRef<Recognition | null>(null);
   const [lang, language] = useState("en-IN");
-  const [recording, record] = useState(false);
+  const [phase, setPhase] = useState<
+    "idle" | "starting" | "listening" | "finishing"
+  >("idle");
+  const recording = phase !== "idle";
+  const finishTimer = useRef<number | undefined>(undefined);
   const [status, notify] = useState("");
   const [text, update] = useState("");
   function discard() {
+    window.clearTimeout(finishTimer.current);
     const r = active.current;
     active.current = null;
     r?.abort();
@@ -44,7 +49,7 @@ export function Voice({
   useEffect(() => {
     const leave = () => {
       discard();
-      record(false);
+      setPhase("idle");
       update("");
       notify("Voice draft cancelled.");
     };
@@ -70,7 +75,7 @@ export function Voice({
       return;
     }
     active.current = r;
-    record(true);
+    setPhase("starting");
     notify("Starting microphone…");
     r.lang = lang;
     let final = "";
@@ -84,8 +89,9 @@ export function Voice({
     };
     r.onerror = (e) => {
       if (active.current !== r) return;
+      window.clearTimeout(finishTimer.current);
       active.current = null;
-      record(false);
+      setPhase("idle");
       notify(
         e.error === "not-allowed" || e.error === "service-not-allowed"
           ? "Microphone access denied. You can still type."
@@ -96,8 +102,9 @@ export function Voice({
     };
     r.onend = () => {
       if (active.current !== r) return;
+      window.clearTimeout(finishTimer.current);
       active.current = null;
-      record(false);
+      setPhase("idle");
       if (final.length > 500)
         return notify("Draft too long. Try a shorter message or type instead.");
       update(final);
@@ -117,6 +124,7 @@ export function Voice({
       notify(
         local === "available" ? "Listening on this device…" : "Listening…",
       );
+      setPhase("listening");
       r.start();
     } catch {
       r.onerror({ error: "unavailable" });
@@ -148,12 +156,27 @@ export function Voice({
             {recording ? (
               <button
                 className="dark"
+                disabled={phase === "finishing"}
                 onClick={() => {
                   const r = active.current;
-                  if (!r) return;
+                  if (!r || phase === "finishing") return;
+                  if (phase === "starting") {
+                    discard();
+                    setPhase("idle");
+                    notify("Voice draft cancelled.");
+                    return;
+                  }
+                  // stop() may deliver a final result before the native end event.
+                  setPhase("finishing");
+                  notify("Finishing dictation…");
+                  finishTimer.current = window.setTimeout(() => {
+                    if (active.current !== r) return;
+                    discard();
+                    setPhase("idle");
+                    notify("Dictation timed out. Try again or type.");
+                  }, 8000);
                   try {
                     r.stop();
-                    r.onend();
                   } catch {
                     r.onerror({ error: "unavailable" });
                   }

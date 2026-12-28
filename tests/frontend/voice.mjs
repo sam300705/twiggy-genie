@@ -61,11 +61,18 @@ try {
     await activate("Start dictation");
     await expect(dialog).toContainText("Listening");
     await activate("Stop");
+    await expect(dialog).toContainText("Finishing dictation");
+    await expect(button("Stop")).toBeDisabled();
+    // A result after the end event must be ignored.
+    await page.evaluate(() => window.rec.onend());
     await result();
     await expect(button("Use draft")).toHaveCount(0);
     await activate("Start dictation");
     await expect(dialog).toContainText("Listening");
+    // A final transcript between stop and end is still part of this draft.
+    await activate("Stop");
     await result();
+    await expect(dialog).toContainText("Check the draft");
     await activate("Use draft");
     await expect(input).toHaveValue("yes");
     await expect(input).toBeFocused();
@@ -76,6 +83,17 @@ try {
     await page.keyboard.press("Escape");
     await result();
     await expect(input).toHaveValue("edited without sending");
+    if (width === 390) {
+      await activate("Voice draft");
+      await activate("Start dictation");
+      await expect(dialog).toContainText("Listening");
+      await activate("Stop");
+      await expect(dialog).toContainText("timed out", { timeout: 12000 });
+      await result();
+      await expect(button("Use draft")).toHaveCount(0);
+      await activate("Cancel");
+      await expect(input).toHaveValue("edited without sending");
+    }
     await page.evaluate(() => {
       window.SpeechRecognition = undefined;
       window.webkitSpeechRecognition = undefined;
