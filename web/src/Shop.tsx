@@ -1,3 +1,14 @@
+import {
+  Meals,
+  MealPrompts,
+  parsePlans,
+  compatible,
+  mealEdit,
+  type Plans,
+} from "./Meals.js";
+import { Voice } from "./Voice.js";
+import { Mic, Utensils } from "lucide-react";
+import type { MealSuggestion } from "../../shared/contracts/index.js";
 import { ContextBar, Refine, Settings } from "./Discovery.js";
 import { ResponseText, Options, menuChoice } from "./Recommendations.js";
 import { useState, useEffect, useRef } from "react";
@@ -37,6 +48,7 @@ import {
 import { Basket, Venue, DishCard, Checkout, Receipt } from "./Commerce.js";
 
 type Turn = {
+  meal?: boolean;
   question: string;
   text: string;
   mode?: string;
@@ -72,6 +84,12 @@ export function Shop({
   const [venue, menu] = useState<Restaurant>();
   const [draft, write] = useState("");
   const [turns, log] = useState<Turn[]>([]);
+  const [plans, setPlans] = useState<Plans>();
+  const [recoverMeal, needRecovery] = useState(false);
+  const recoveryButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (recoverMeal && !busy) recoveryButton.current?.focus();
+  }, [recoverMeal, busy]);
   const locked = useRef(false);
   const retryCatalog = useRef<(() => Promise<void>) | undefined>(undefined);
   const last = useRef<Cart | undefined>(undefined);
@@ -95,6 +113,8 @@ export function Shop({
     exit(reason);
   }
   function invalidate() {
+    setPlans(undefined);
+    open((name) => (name === "Compare meals" ? "" : name));
     setCurrent(false);
     show(undefined);
     menu(undefined);
@@ -112,11 +132,15 @@ export function Shop({
       const old = previousContext.current;
       if (
         old &&
-        !fromChat &&
-        (JSON.stringify(old.effective) !== JSON.stringify(next.effective) ||
-          JSON.stringify(old.temporary) !== JSON.stringify(next.temporary))
-      )
+        (JSON.stringify(old.profile) !== JSON.stringify(next.profile) ||
+          (!fromChat &&
+            (JSON.stringify(old.effective) !== JSON.stringify(next.effective) ||
+              JSON.stringify(old.temporary) !==
+                JSON.stringify(next.temporary))))
+      ) {
         invalidate();
+        if (fromChat) fromChat = false;
+      }
       previousContext.current = next;
       profile(next.profile);
       setContext(next);
@@ -136,6 +160,8 @@ export function Shop({
   function commit(c: Cart) {
     const old = last.current;
     if (old && old.revision !== c.revision) {
+      setPlans(undefined);
+      open((name) => (name === "Compare meals" ? "" : name));
       setCurrent(false);
       show(undefined);
       menu(undefined);
@@ -254,6 +280,10 @@ export function Shop({
     open("Review order");
   }
   async function chat(input: ChatInput) {
+    setPlans(undefined);
+    let suggestions: Plans | null | undefined;
+    const initialProfile = p;
+    const initialCart = last.current;
     setCurrent(false);
     preview(undefined);
     tab(false);
@@ -272,6 +302,10 @@ export function Shop({
     try {
       await api.chat(input, (event, data) => {
         switch (event) {
+          case "meal_suggestions":
+            turn.meal = true;
+            suggestions = suggestions === undefined ? parsePlans(data) : null;
+            break;
           case "text":
             turn.text += (data as Events["text"]).text;
             break;
@@ -320,12 +354,93 @@ export function Shop({
       await sync();
     }
     if (!failed && "message" in input) {
+      if (turn.meal) {
+        if (
+          !suggestions ||
+          !initialProfile ||
+          !initialCart ||
+          initialCart.items.length ||
+          initialCart.revision !== suggestions.cart_revision ||
+          last.current?.revision !== initialCart.revision ||
+          last.current.items.length ||
+          !["limited", "gemini"].includes(turn.mode ?? "")
+        ) {
+          report(
+            "Meal details unavailable or cart changed. Refresh and ask again with an empty cart.",
+          );
+          return;
+        }
+        setPlans(suggestions);
+      }
       newTurn.current = true;
       write((current) => (current === input.message ? "" : current));
     }
   }
+  function fromPanel(message: string) {
+    open("");
+    draftMessage(message);
+    requestAnimationFrame(() => composer.current?.focus());
+  }
+  const readyPlans =
+    current && context && plans && cart && compatible(plans, cart, context)
+      ? plans
+      : undefined;
+  function addMeal(meal: MealSuggestion) {
+    if (
+      !context ||
+      !readyPlans?.meals.includes(meal) ||
+      locked.current ||
+      recoverMeal
+    )
+      return;
+    invalidate();
+    needRecovery(true);
+    run(async () => {
+      try {
+        // Profile and session limits can change without any revision bump.
+        const [fresh, activeCart] = await Promise.all([
+          api.json<SearchContext>("search-context"),
+          api.json<Cart>("cart"),
+        ]);
+        if (
+          JSON.stringify(fresh) !== JSON.stringify(context) ||
+          !compatible(readyPlans, activeCart, fresh)
+        )
+          throw new ApiError(409, "Meal context changed");
+        await api.json<Cart>(
+          "cart/meal",
+          mealEdit(meal, readyPlans.cart_revision),
+        );
+        await sync();
+        needRecovery(false);
+        open("Cart");
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) throw e;
+        const status = e instanceof ApiError ? e.status : 0;
+        report(
+          status === 404
+            ? "Meal unavailable. Refresh and ask for current dishes."
+            : status === 409
+              ? "Cart, meal or settings changed. Refresh and ask for new options."
+              : status === 422
+                ? "Meal rejected. Check your budget and restrictions before asking again."
+                : "Meal update uncertain. Check the cart and orders before trying again.",
+        );
+        try {
+          await sync();
+          if (last.current?.items.length) open("Cart");
+        } catch (syncError) {
+          if (syncError instanceof ApiError && syncError.status === 401)
+            throw syncError;
+          report(
+            "Connection lost. Refresh cart and orders before trying again.",
+          );
+        }
+      }
+    });
+  }
   function ask(message: string) {
-    if (!locked.current && message.trim()) {
+    if (!locked.current && !recoverMeal && message.trim()) {
       composer.current?.focus();
       write(message);
       run(() => chat({ message }), true);
@@ -371,6 +486,8 @@ export function Shop({
     menu({ ...r, dishes });
   }
   function edit(e: Edit) {
+    if (recoverMeal) return;
+    setPlans(undefined);
     preview(undefined);
     run(async () => {
       commit(
@@ -388,6 +505,7 @@ export function Shop({
     }, true);
   }
   function checkout() {
+    if (recoverMeal) return;
     if (uncertain) {
       open("Orders");
       run(sync);
@@ -439,17 +557,27 @@ export function Shop({
       name={results?.restaurants.find((r) => r.id === cart.restaurant_id)?.name}
     />
   );
-  const warning = (error || (uncertain && !busy)) && (
+  const warning = (error || (recoverMeal && !busy) || (uncertain && !busy)) && (
     <div role="alert">
-      {error || "Check orders before trying again."}
+      {error ||
+        (recoverMeal
+          ? "Refresh cart and orders before continuing."
+          : "Check orders before trying again.")}
       {error && approvalAttempt && !busy ? (
         <p>
           Check Orders first. If the order is missing, review your cart again.
         </p>
       ) : null}
       <button
+        ref={recoveryButton}
+        disabled={busy}
         onClick={() => {
-          if (browse && !panel && retryCatalog.current)
+          if (recoverMeal)
+            run(async () => {
+              await boot();
+              needRecovery(false);
+            });
+          else if (browse && !panel && retryCatalog.current)
             loadCatalog(retryCatalog.current);
           else run(boot);
         }}
@@ -686,19 +814,34 @@ export function Shop({
                         MCP · {tool.name} · Client timing
                       </details>
                     ))}
-                    <ResponseText
-                      text={t.text}
-                      historical={
-                        i < turns.length - 1 ||
-                        (!!t.mode && !current && context !== undefined) ||
-                        (!busy && !t.mode)
-                      }
-                      ask={
-                        i === turns.length - 1 && t.mode && context && current
-                          ? ask
-                          : undefined
-                      }
-                    />
+                    {t.meal ? (
+                      <div className="message">
+                        <p>{t.text}</p>
+                        {i === turns.length - 1 && readyPlans && context && (
+                          <Meals
+                            plans={readyPlans}
+                            add={addMeal}
+                            draft={draftMessage}
+                            budget={context.effective.budget}
+                            compare={() => open("Compare meals")}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <ResponseText
+                        text={t.text}
+                        historical={
+                          i < turns.length - 1 ||
+                          (!!t.mode && !current && context !== undefined) ||
+                          (!busy && !t.mode)
+                        }
+                        ask={
+                          i === turns.length - 1 && t.mode && context && current
+                            ? ask
+                            : undefined
+                        }
+                      />
+                    )}
                   </section>
                 ))}
               </div>
@@ -712,6 +855,18 @@ export function Shop({
             )}
             <div ref={bottom} />
           </div>
+          {!browse && (
+            <div className="mealTools">
+              <button disabled={busy} onClick={() => open("Plan a meal")}>
+                <Utensils aria-hidden />
+                Plan a meal
+              </button>
+              <button disabled={busy} onClick={() => open("Voice draft")}>
+                <Mic aria-hidden />
+                Voice draft
+              </button>
+            </div>
+          )}
           <span role="status" className="srOnly">
             {!busy && current && context
               ? "Genie replied. Check active filters before choosing."
@@ -739,7 +894,7 @@ export function Shop({
               onChange={(e) => write(e.target.value)}
             />
             <button
-              disabled={busy || !draft.trim()}
+              disabled={busy || recoverMeal || !draft.trim()}
               className="primary"
               aria-label="Send"
             >
@@ -766,6 +921,18 @@ export function Shop({
             </p>
           )}
           <div inert={busy}>
+            {panel === "Plan a meal" && <MealPrompts draft={fromPanel} />}
+            {panel === "Voice draft" && (
+              <Voice draft={fromPanel} cancel={() => open("")} />
+            )}
+            {panel === "Compare meals" && readyPlans && context && (
+              <Meals
+                plans={readyPlans}
+                add={addMeal}
+                draft={fromPanel}
+                budget={context.effective.budget}
+              />
+            )}
             {panel === "Search settings" &&
               (cart && context ? (
                 <Settings

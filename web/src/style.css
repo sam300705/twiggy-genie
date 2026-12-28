@@ -862,3 +862,64 @@ dialog[aria-label="Compare dishes"] {
     scroll-padding-top: 100px;
   }
 }
+
+.mealTools,
+.mealRefine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mealTools {
+  justify-content: space-between;
+}
+.mealTools button {
+  padding: 6px 10px;
+  color: var(--teal);
+}
+.mealBlock,
+.mealOption,
+.mealPrompts button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.mealPrompts,
+.mealGrid {
+  display: grid;
+  gap: 12px;
+}
+.mealPrompts button {
+  display: grid;
+  justify-content: start;
+}
+.mealGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.mealOption {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 18px;
+  padding: 16px;
+}
+.mealOption div,
+.mealOption footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.mealOption p {
+  margin: 0;
+}
+.mealOption footer {
+  margin-top: auto;
+}
+.mealOption footer button {
+  margin-top: 12px;
+}
+.mealOption small {
+  color: var(--muted);
+}
+dialog[aria-label="Compare meals"] {
+  width: min(990px, 96%);
+}
