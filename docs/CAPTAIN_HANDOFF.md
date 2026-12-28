@@ -1,3 +1,5 @@
+**Start with the [Captain C5 handover](CAPTAIN_C5.md).** The C4 notes below are historical.
+
 > **Release hold.** The hostname in the historical notes below serves another implementation. Do not probe, deploy to or submit it. [Current release instructions](DEPLOYMENT.md) supersede earlier target and rollout instructions.
 
 # C4 replacement Captain · start here
