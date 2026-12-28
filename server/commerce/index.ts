@@ -2,6 +2,7 @@ import { applyLimits, searchContext } from "./limits.js";
 import type { PoolClient } from "pg";
 import type {
   Address,
+  AddMeal,
   Cart,
   Edit,
   Order,
@@ -12,7 +13,7 @@ import { isDeepStrictEqual } from "node:util";
 import { digest, fail, lock, secret, type Identity } from "../auth/index.js";
 import { assess, catalog, discover, simulated } from "../catalog/index.js";
 import { tx } from "../db/index.js";
-import { inputs, outputs } from "./schema.js";
+import { inputs, outputs, mealInput } from "./schema.js";
 type Snapshot = { cart: Cart; address: Address; prep: number };
 const paise = (value: number) => Math.round(value * 100);
 function edit(lines: Map<string, number>, e: Edit) {
@@ -339,6 +340,78 @@ async function execute(
     [owner],
   );
   return receipt(result.rows[0]);
+}
+// An explicit cart edit only. Never chain a preview or placement here.
+export async function addMeal(user: Identity, body: unknown): Promise<Cart> {
+  const meal: AddMeal = mealInput.parse(body);
+  const payload = digest(JSON.stringify(["add_meal", meal]));
+  return tx(async (db) => {
+    const account = await lock(db, user);
+    const {
+      rows: [prior],
+    } = await db.query(
+      "select payload,result from receipts where owner=$1 and key=$2",
+      [user.owner, meal.request_id],
+    );
+    if (prior) {
+      if (prior.payload !== payload)
+        fail("REQUEST_CONFLICT", "Use a new request ID", 409);
+      return outputs.view_cart.parse(prior.result);
+    }
+    if (meal.expected_revision !== account.revision)
+      fail("CART_CHANGED", "Refresh the cart and choose again", 409);
+    if (
+      (
+        await db.query("select 1 from cart where owner=$1 limit 1", [
+          user.owner,
+        ])
+      ).rowCount
+    )
+      fail(
+        "CART_NOT_EMPTY",
+        "Review your existing cart before adding a meal",
+        409,
+      );
+
+    const p = searchContext(account).effective;
+    const address =
+      account.addresses.find((a) => a.city === p.city) ?? simulated(p.city);
+    const lines = new Map(meal.items.map((i) => [i.dish_id, i.quantity]));
+    const { cart } = await quote(
+      db,
+      p,
+      address,
+      lines,
+      account.revision + 1,
+      true,
+    );
+    if (
+      cart.restaurant_id !== meal.restaurant_id ||
+      cart.items.some(
+        (i) =>
+          meal.items.find((m) => m.dish_id === i.dish_id)?.price !== i.price,
+      )
+    )
+      fail(
+        "MEAL_CHANGED",
+        "Refresh meal options and check current prices",
+        409,
+      );
+
+    await db.query(
+      "insert into cart select $1, * from unnest($2::text[],$3::int[])",
+      [user.owner, [...lines.keys()], [...lines.values()]],
+    );
+    await db.query("update customers set revision=$2 where id=$1", [
+      user.owner,
+      cart.revision,
+    ]);
+    await db.query(
+      "insert into receipts(owner,key,payload,result) values($1,$2,$3,$4)",
+      [user.owner, meal.request_id, payload, cart],
+    );
+    return cart;
+  });
 }
 export async function call(user: Identity, name: Name, body: unknown) {
   const args = inputs[name].parse(body);

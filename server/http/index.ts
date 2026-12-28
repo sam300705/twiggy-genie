@@ -16,7 +16,7 @@ import {
   Failure,
 } from "../auth/index.js";
 import { pool, tx } from "../db/index.js";
-import { call, orders } from "../commerce/index.js";
+import { addMeal, call, orders } from "../commerce/index.js";
 import { searchContext } from "../commerce/limits.js";
 import { mcp } from "../mcp/index.js";
 import type { Tools } from "../../shared/contracts/index.js";
@@ -147,6 +147,20 @@ export async function createApp(): Promise<Express> {
     route("get_menu", (r) => ({ ...filters(r), restaurant_id: r.params.id })),
   );
   api.get("/cart", route("view_cart"));
+  api.post("/cart/meal", async (req, res) => {
+    const start = performance.now();
+    res.set("X-Request-Id", randomUUID());
+    let cart;
+    try {
+      cart = await addMeal(await auth(req), req.body);
+    } finally {
+      res.set(
+        "Server-Timing",
+        "meal;dur=" + (performance.now() - start).toFixed(1),
+      );
+    }
+    res.json(cart);
+  });
   api.patch(
     "/cart/items/:dishId",
     route("add_to_cart", (r) => {

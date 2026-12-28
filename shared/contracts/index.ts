@@ -128,7 +128,22 @@ export interface Tools {
   cancel_order: [{ order_id: string; reason?: string }, Order];
 }
 export type ChatInput = { message: string } | { approve: string };
+export interface MealSuggestion {
+  restaurant_id: string;
+  restaurant_name: string;
+  items: (Line & { allergens: string[]; spice_level: number })[];
+  total: number;
+  eta_minutes: number;
+  reason: string;
+}
+export interface AddMeal {
+  restaurant_id: string;
+  expected_revision: number;
+  request_id: string;
+  items: Pick<Line, "dish_id" | "quantity" | "price">[];
+}
 export interface Events {
+  meal_suggestions: { cart_revision: number; meals: MealSuggestion[] };
   text: { text: string };
   tool_started: { name: keyof Tools };
   tool_finished: { name: keyof Tools; ok: boolean };

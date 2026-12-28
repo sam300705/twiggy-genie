@@ -25,6 +25,22 @@ const search = z
     cursor: z.string().regex(/^\d{1,4}$/),
   })
   .partial();
+export const mealInput = z.strictObject({
+  restaurant_id,
+  expected_revision: int,
+  request_id: z.uuid(),
+  items: z
+    .array(
+      z.strictObject({ dish_id, quantity: int.min(1).max(99), price: money }),
+    )
+    .min(2)
+    .max(4)
+    .refine(
+      (items) =>
+        new Set(items.map((item) => item.dish_id)).size === items.length,
+      "Use one line per dish",
+    ),
+});
 export const inputs = {
   search_restaurants: search,
   get_menu: search.extend({ restaurant_id }),

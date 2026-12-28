@@ -115,7 +115,7 @@ try {
   assert.equal(summary.identities, 40);
   assert.equal(summary.failed, 0);
   const baseline = JSON.parse(
-    readFileSync(join(work, "docs/releases/b8a0dbb/results.json")),
+    readFileSync(join(work, "docs/sprint-2/results.json")),
   ).results;
   assert.deepEqual(
     results.map((x) => x.id),
@@ -127,7 +127,7 @@ try {
       .map((field) => ({ id: row.id, field })),
   );
   writeFileSync(join(work, "changes.json"), JSON.stringify(changes, null, 2));
-  console.log("Changed fields vs Sprint 1", changes);
+  console.log("Changed fields vs Sprint 2", changes);
   assert(
     !results.some(
       (row, i) => baseline[i].outcome === "full" && row.outcome !== "full",
