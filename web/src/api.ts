@@ -18,7 +18,8 @@ export function validReview(r: Review, revision: number, now = Date.now()) {
     r.revision === revision &&
     r.eligible &&
     Date.parse(r.expires_at) > now &&
-    (r.total <= 2000 || r.steps === 2)
+    r.steps === (r.total > 2000 ? 2 : 1) &&
+    (r.step === 1 || (r.step === 2 && r.steps === 2))
   );
 }
 export async function stream(

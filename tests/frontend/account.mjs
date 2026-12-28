@@ -52,12 +52,32 @@ try {
       }
       await click(/Review order/);
       await ready();
+      const submissions = [];
+      page.on("request", (request) => {
+        if (
+          request.method() === "POST" &&
+          new URL(request.url()).pathname === "/api/orders"
+        )
+          submissions.push(request);
+      });
       await click(/Approve step 1 ₹2288/);
       await ready();
       await expect(dialog).toContainText("Approval 2 of 2");
+      expect(submissions).toHaveLength(1);
+      const first = submissions[0];
+      const authorization = await first.headerValue("authorization");
+      const history = await page.request.get(first.url(), {
+        headers: authorization ? { authorization } : {},
+      });
+      expect(history.ok()).toBe(true);
+      expect((await history.json()).orders).toEqual([]);
       await click(/Final confirmation ₹2288/);
       await ready();
       await expect(dialog).toContainText("PLACED");
+      expect(submissions).toHaveLength(2);
+      expect(submissions[1].postDataJSON().confirmation_id).not.toBe(
+        first.postDataJSON().confirmation_id,
+      );
       await page.keyboard.press("Escape");
       await click("Profile");
       await click("Sign out");

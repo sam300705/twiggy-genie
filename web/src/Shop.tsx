@@ -63,6 +63,7 @@ export function Shop({
   const [chatReview, source] = useState(false);
   const [panel, open] = useState("");
   const [busy, loading] = useState(false);
+  const [approvalAttempt, setApprovalAttempt] = useState(false);
   const [error, report] = useState("");
   const [query, search] = useState("");
   const [results, show] = useState<Results>();
@@ -101,6 +102,7 @@ export function Shop({
     locked.current = true;
     retryCatalog.current = undefined;
     loading(true);
+    setApprovalAttempt(false);
     report("");
     try {
       await action();
@@ -319,9 +321,10 @@ export function Shop({
     if (!review || !validReview(review, cart!.revision) || locked.current)
       return;
     preview(undefined);
-    open("");
+    open("Submitting approval");
     checkOrders(true);
     run(async () => {
+      setApprovalAttempt(true);
       if (chatReview) return chat({ approve: review.confirmation_id });
       const result = await api.json<Tools["place_order"][1]>("orders", {
         confirmation_id: review.confirmation_id,
@@ -334,7 +337,9 @@ export function Shop({
       history((rows) => [result, ...rows]);
       open("Orders");
       await sync();
-    }, true);
+    }, true).finally(() => {
+      open((current) => (current === "Submitting approval" ? "" : current));
+    });
   }
   const active = addresses.find((a) => a.city === p?.city);
   const basket = cart && p && (
@@ -350,6 +355,11 @@ export function Shop({
   const warning = (error || (uncertain && !busy)) && (
     <div role="alert">
       {error || "Check orders before trying again."}
+      {error && approvalAttempt && !busy ? (
+        <p>
+          Check Orders first. If the order is missing, review your cart again.
+        </p>
+      ) : null}
       <button
         onClick={() => {
           if (browse && !panel && retryCatalog.current)
@@ -588,6 +598,12 @@ export function Shop({
           }}
         >
           {warning}
+          {panel === "Submitting approval" && (
+            <p role="status">
+              Waiting for the result. If you close this window, check Orders
+              before trying again.
+            </p>
+          )}
           <div inert={busy}>
             {panel === "Cart" && basket}
             {panel === "Connect MCP" && <Connect />}
@@ -619,13 +635,19 @@ export function Shop({
             {panel === "Review order" &&
               (review && cart ? (
                 <Checkout
+                  key={review.confirmation_id}
                   r={review}
                   c={cart}
                   approve={approve}
                   refresh={checkout}
                 />
               ) : (
-                <button onClick={checkout}>Bill changed · Review again</button>
+                <>
+                  <p role="status">
+                    Bill changed. Check the updated total before approving.
+                  </p>
+                  <button onClick={checkout}>Review again</button>
+                </>
               ))}
             {p && (panel === "Profile" || panel === "Delivery point") && (
               <form

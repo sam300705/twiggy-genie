@@ -30,6 +30,7 @@ const review = {
   eligible: true,
   expires_at: new Date(1000).toISOString(),
   total: 2000,
+  step: 1,
   steps: 1,
 } as Review;
 it("rejects stale and expired previews", () => {
@@ -38,6 +39,10 @@ it("rejects stale and expired previews", () => {
   expect(validReview(review, 4, 999)).toBe(false);
 });
 it("requires challenge above threshold", () => {
+  expect(validReview({ ...review, step: 2 }, 3, 0)).toBe(false);
+  expect(validReview({ ...review, total: 2001, steps: 2, step: 2 }, 3, 0)).toBe(
+    true,
+  );
   expect(validReview({ ...review, total: 2001 }, 3, 0)).toBe(false);
   expect(validReview({ ...review, total: 2001, steps: 2 }, 3, 0)).toBe(true);
 });
