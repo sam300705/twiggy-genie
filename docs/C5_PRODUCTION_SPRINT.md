@@ -6,9 +6,9 @@ This is the active plan after [the C4 handover](CAPTAIN_C5.md). The last verifie
 
 | Priority | Owner and brief | Status and acceptance |
 | --- | --- | --- |
-| P0 | Captain · integration | Baseline checked. Await both patches. Review separately, then run the combined release checks below. |
-| P0 | [Backend prompt](C5_BACKEND.md) · `c5/dessert-recall` | Ready to assign. Require strict audit success and a real chat regression test. |
-| P0 | [Frontend prompt](C5_FRONTEND.md) · `c5/checkout-clarity` | Ready to assign. Require keyboard and expiry tests plus proof that repeated clicks cannot place duplicate orders. |
+| P0 | Captain · integration | [Readiness checks](C5_READINESS.md) passed locally. Await both patches. Review separately, then run the combined release checks below. |
+| P0 | [Backend prompt](C5_BACKEND.md) · `c5/dessert-recall` | In progress per owner. Require strict audit success and a real chat regression test. |
+| P0 | [Frontend prompt](C5_FRONTEND.md) · `c5/checkout-clarity` | In progress per owner. Require keyboard and expiry tests plus proof that repeated clicks cannot place duplicate orders. |
 | P1 | Backend and captain | Test English, Hindi and Hinglish corrections across turns. Verify retained exclusions, quantities, explicit reset, MCP interoperability and safe retries. |
 | P2 | Frontend and captain | Compare recommendations, show price and allergen evidence, and test mobile recovery. Measure completion and errors on the same journeys before and after. |
 | P3 | Captain | Consider opt-in voice, model routing or indexes only after measuring comprehension gaps or latency. Preserve key-free operation. |
