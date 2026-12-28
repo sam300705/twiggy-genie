@@ -2,7 +2,7 @@
 
 ## Start here, next captain
 
-This is the active plan after [the C4 handover](CAPTAIN_C5.md). The combined candidate is documented in [C5 verification](releases/b8a0dbb/verification.md). The historical baseline is in [release 0f9f04e](releases/0f9f04e/verification.md). The local starting commit was a766ab2. Fetch main, compare branch tips and open PRs, and check for existing work before assigning or merging. Start new work from main containing this document. Older worker branches are historical.
+Sprint 1 is complete. Follow the [Sprint 2 plan](sprint-2/README.md). This plan followed [the C4 handover](CAPTAIN_C5.md). The combined candidate is documented in [C5 verification](releases/b8a0dbb/verification.md). The historical baseline is in [release 0f9f04e](releases/0f9f04e/verification.md). The local starting commit was a766ab2. Fetch main, compare branch tips and open PRs, and check for existing work before assigning or merging. Start new work from main containing this document. Older worker branches are historical.
 
 | Priority | Owner and brief | Status and acceptance |
 | --- | --- | --- |
