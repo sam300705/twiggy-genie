@@ -35,19 +35,23 @@ export function refine(c: Parsed, previous?: Meal, sameStore?: string) {
     c.words.some((w) => !previous?.words.includes(w)) ||
     (c.dessert && !previous?.dessert) ||
     (cuisine && cuisine !== previous?.cuisine);
+  // Explicitly widen the choice of dish and venue, not how many people
+  // are eating or when the food is needed. Session limits persist separately.
+  const alternatives = /^(?:show )?any dish(?:es)?\b/.test(t);
   const broad =
     /\b(?:any (?:dish|food|meal)|new search|something else|start over)/.test(t);
   const correction =
     c.corrected || /\b(instead|actually|rather|change to)\b/.test(t);
   const keep = previous && !broad && (!different || correction);
   const prior = keep ? previous : undefined;
+  const limits = alternatives ? previous : prior;
   const other = /\b(?:other|another|different|any) restaurants?\b/.test(t);
   const meal: Meal = {
     words: prior && !different ? prior.words : [...new Set(c.words)],
     dessert: c.dessert || (!different && !!prior?.dessert),
-    qty: c.count ?? prior?.qty ?? 1,
-    eta: Number.isFinite(c.eta) ? c.eta : prior?.eta,
-    heat: heat ?? prior?.heat,
+    qty: c.count ?? limits?.qty ?? 1,
+    eta: Number.isFinite(c.eta) ? c.eta : limits?.eta,
+    heat: heat ?? limits?.heat,
     rank: rank ?? prior?.rank,
     unresolved: prior?.unresolved && !other && !c.restaurant && !sameStore,
     restaurant: other
@@ -57,6 +61,7 @@ export function refine(c: Parsed, previous?: Meal, sameStore?: string) {
   };
   return {
     meal,
+    alternatives,
     fresh:
       !keep ||
       !!different ||

@@ -478,7 +478,11 @@ async function turn(
     (!store || (parsed.restaurant && parsed.restaurant !== store.toLowerCase()))
   )
     return say("Which restaurant ID should I keep?");
-  const { meal, fresh } = refine(parsed, s.meal, store?.toLowerCase());
+  const { meal, fresh, alternatives } = refine(
+    parsed,
+    s.meal,
+    store?.toLowerCase(),
+  );
   if (fresh) delete s.focus;
   if (meal.unresolved)
     return say(
@@ -508,7 +512,12 @@ async function turn(
   const { matches } = c;
   const { restaurant, cuisine } = meal;
   const modelQuery =
-    restaurant || cuisine || light || c.dessert || c.words.length
+    alternatives ||
+    restaurant ||
+    cuisine ||
+    light ||
+    c.dessert ||
+    c.words.length
       ? undefined
       : await suggest(t);
   if (modelQuery) markModel();
@@ -532,10 +541,12 @@ async function turn(
   };
   let cursor: string | undefined;
   let blocker: string | undefined;
+  let unavailable = false;
   const found: Dish[] = [];
   for (let page = 0; page < 5; page++) {
     const result = await call("search_restaurants", { ...filters, cursor });
     blocker = result.blocking_allergen;
+    unavailable = !!result.cuisine_unavailable;
     for (const r of result.restaurants) {
       if (
         !r.is_open ||
@@ -570,15 +581,29 @@ async function turn(
     ...(c.avoid.size ? ["excluding " + [...c.avoid].join(", ")] : []),
   ].filter(Boolean);
   if (!s.options.length) {
+    // Desserts are matched by dish name across *all* menus. Only after a
+    // complete miss, check whether a dedicated venue is open in this city.
+    if (!cursor && c.dessert && !cuisine && !restaurant) {
+      const venues = await call("search_restaurants", {
+        ...filters,
+        query: undefined,
+        cuisine: "Desserts",
+      });
+      unavailable = !!venues.cuisine_unavailable;
+    }
     const reason = cursor
       ? " Availability beyond the checked menus is unknown."
-      : blocker && c.avoid.has(blocker)
-        ? " The available selection conflicts with your " +
-          blocker +
-          " exclusion."
-        : restaurant && !s.meal.restaurant
-          ? " I couldn't verify availability at that venue."
-          : " No open menu returned an eligible choice under these filters.";
+      : unavailable
+        ? " Your request conflicts with local availability. No " +
+          (cuisine ? cuisine[0].toUpperCase() + cuisine.slice(1) : "dessert") +
+          " restaurant has an open menu here."
+        : blocker && c.avoid.has(blocker)
+          ? " The available selection conflicts with your " +
+            blocker +
+            " exclusion."
+          : restaurant && !s.meal.restaurant
+            ? " I couldn't verify availability at that venue."
+            : " No open menu returned an eligible choice under these filters.";
     say(
       "No verified match" +
         (c.dessert ? " for dessert" : "") +
@@ -602,7 +627,9 @@ async function turn(
         reason,
     );
     if (restaurant && !s.meal.restaurant)
-      return say(" Which restaurant ID should I check?");
+      return say(
+        " Which restaurant ID should I check? To try any venue and dish, say “show any dishes”.",
+      );
     if (restaurant)
       return say(
         cart.items.length
@@ -612,9 +639,15 @@ async function turn(
     if (meal.eta !== undefined)
       return say(" Would you like to change the delivery time limit?");
     if (c.qty > 1 && Number.isFinite(c.budget))
-      return say(" Would you like fewer servings within the same budget?");
+      return say(
+        " Would you like fewer servings within the same budget? Or say “show any dishes” to keep the serving count and budget.",
+      );
     if (meal.heat)
       return say(" Would you like to change the spice preference?");
+    if (meal.words.length || cuisine || c.dessert)
+      return say(
+        " Want other options? Say “show any dishes” to keep your limits and try other menus.",
+      );
     return say(
       " Would you like to try another dish with the same restrictions?",
     );
@@ -628,7 +661,7 @@ async function turn(
         .join(" · "),
   );
   say(
-    "\nChoose a dish using Add and its ID. Say “reset search” to clear temporary filters. Quantity requested: " +
+    "\nChoose a dish using Add and its ID to review the bill. Placing an order requires separate confirmation. Say “reset search” to clear temporary filters. Quantity requested: " +
       c.qty +
       ".",
   );

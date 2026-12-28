@@ -125,6 +125,17 @@ export async function discover(
     fail("NO_MATCH", "Unknown restaurant", 404);
   const query = normalize(q.query || "");
   const groups = new Map<string, Restaurant>();
+  // Check the open catalog independently of eligibility, paging and search
+  // terms. An empty filtered page alone is never evidence of a missing cuisine.
+  const requestedCuisine = normalize(q.cuisine ?? "");
+  const unavailable =
+    !!requestedCuisine &&
+    !rows.some(
+      ({ r }) =>
+        r.is_open &&
+        r.city === p.city &&
+        normalize(r.cuisine).includes(requestedCuisine),
+    );
   // Intersect labels across otherwise eligible matches. Never return a
   // rejected dish or infer an allergy conflict from an empty city menu.
   let commonBlockers: string[] | undefined;
@@ -202,6 +213,7 @@ export async function discover(
   const i = Number(q.cursor || 0);
   return {
     restaurants: list.slice(i, i + 10),
+    ...(unavailable ? { cuisine_unavailable: true } : {}),
     ...(!list.length && commonBlockers?.length
       ? { blocking_allergen: commonBlockers[0] }
       : {}),

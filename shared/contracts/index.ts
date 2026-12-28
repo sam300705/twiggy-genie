@@ -111,6 +111,8 @@ export interface Tools {
       restaurants: Restaurant[];
       next_cursor?: string | null;
       blocking_allergen?: string;
+      /** True only when the requested cuisine has no open menu in the delivery city. */
+      cuisine_unavailable?: boolean;
     },
   ];
   get_menu: [Search & { restaurant_id: string }, { dishes: Dish[] }];
