@@ -112,13 +112,9 @@ async function run({ id, text, profile, expect }: (typeof cases)[number]) {
           "dish match",
         );
       if (/chinese/.test(text)) predicate(r?.cuisine === "Chinese", "cuisine");
-      if (/dessert/.test(text))
-        predicate(
-          /jamun|kheer|ice cream|rasmalai|cake|jalebi|halwa|kulfi/i.test(
-            d.name,
-          ),
-          "dessert",
-        );
+      // The checksum-pinned catalog has 325 items at Dessert venues.
+      // Validate against venue metadata independently of the chat matcher.
+      if (/dessert/.test(text)) predicate(r?.cuisine === "Desserts", "dessert");
     }
     if (expect.asks_clarifying_question)
       predicate(answer.includes("?") && !picks.length, "clarification");
@@ -175,6 +171,7 @@ const times = results
   .sort((a, b) => a - b);
 const pct = (p: number) => times[Math.ceil(times.length * p) - 1] ?? null;
 const summary = {
+  dessertReference: "catalog-cuisine-v2",
   build,
   target,
   date: new Date().toISOString(),
