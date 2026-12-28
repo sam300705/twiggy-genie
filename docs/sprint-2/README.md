@@ -2,15 +2,19 @@
 
 Start from the latest main containing this directory. Sprint 1 shipped at [7b88dca](https://github.com/sam300705/twiggy-genie/commit/7b88dca) with [CI](https://github.com/sam300705/twiggy-genie/actions/runs/52321730756) and [production verification](https://github.com/sam300705/twiggy-genie/actions/runs/52321730713). [Sprint 1 evidence](../releases/b8a0dbb/verification.md) stays fixed.
 
+## Combined review
+
+Captain integrated both deliveries at 8c82202 and corrected refinement drafts at 96ce465. See the [combined evidence](CAPTAIN_REPORT.md). Both worker briefs below are historical. Check the [production workflow](https://github.com/sam300705/twiggy-genie/actions/workflows/production.yml) for the release SHA before relying on deployment status.
+
 ## One assignment per person
 
 Each owner takes the whole linked brief through implementation, testing, self-review, corrections and delivery. Start both workers in parallel. No intermediate approvals or new prompts are needed for items within the briefs. Continue independent items when blocked. Record the exact dependency and reproduction in the handoff. Keep each branch based on main, with no dependencies on the other worker branch.
 
 | Owner | Scope | Branch | Progress |
 | --- | --- | --- | --- |
-| [Coworker 1](BACKEND.md) | Language, persistent corrections, safe references, ranking, clarification, regression corpus | sprint2/language-context | Ready for dispatch |
-| [Coworker 2](FRONTEND.md) | Active filters, comparison, grounded explanations, stale state, recovery, responsive accessibility | sprint2/discovery-ux | Ready for dispatch |
-| Captain | Shared contract, budget consistency, cross-session and MCP tests, language audit, release automation | captain/integration | Foundation implemented at 04daf7c. Combined sign-off pending both deliveries |
+| [Coworker 1](BACKEND.md) | Language, persistent corrections, safe references, ranking, clarification, regression corpus | sprint2/language-context | [Reviewed 0f5bc9b](BACKEND_REPORT.md) |
+| [Coworker 2](FRONTEND.md) | Active filters, comparison, grounded explanations, stale state, recovery, responsive accessibility | sprint2/discovery-ux | [Reviewed d9d6f9a](FRONTEND_REPORT.md) |
+| Captain | Shared contract, budget consistency, cross-session and MCP tests, language audit, release automation | captain/integration | Combined candidate 96ce465 |
 
 ## Target journeys
 
@@ -36,4 +40,4 @@ Work only with local disposable data, Node 24 and key-free limited mode. Preserv
 
 The local rehearsal at 04daf7c passed 66 tests, all nine catalog checksums, build, type checks, 60 lab cases, restart retention, dual seeding, the strict dessert audit, six browser scripts and seven confirmation follow-ups. Both checkout suites covered 320, 390, 768 and 1440 px. All ten recovery checks passed. The 40 first turns yielded 28 full, 12 partial and zero failures, with no changes to IDs, outcomes, tool traces, revisions, gaps or errors from the Sprint 1 reference.
 
-The initial language diagnostic passed 8/8 English, 0/8 Hinglish and 0/8 Hindi rows. These are deliberately targeted phrases. Each failed row missed at least one field. This measures neither fluency nor general language coverage. The combined sprint is still open. Coworker 1 owns the language gap. Coworker 2 can build immediately against GET /api/search-context.
+The initial language diagnostic passed 8/8 English, 0/8 Hinglish and 0/8 Hindi rows. These are deliberately targeted phrases. Each failed row missed at least one field. This measures neither fluency nor general language coverage. The combined candidate passes all 24 targeted probes.
