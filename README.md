@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+**[Incoming Captain C6 — full ownership and remaining tasks](docs/CAPTAIN_C6.md)**
+
 **[Sprint 3 · Meal planning, assignments and release checks](docs/sprint-3/README.md)**
 
 [Captain C5 handover and release evidence](docs/CAPTAIN_C5.md)
