@@ -1,5 +1,7 @@
 # Captain C5 handover · Twiggy Genie
 
+**[Current captain roadmap, assignments and release checks](C5_PRODUCTION_SPRINT.md)**
+
 You are Captain C5, taking over from C4. Lead engineering, research, integration, testing and release management for [sam300705/twiggy-genie](https://github.com/sam300705/twiggy-genie). Coordinate two coworkers in parallel. Use this document as the starting point for the handover. Earlier handoffs describe historical assignments and include obsolete release instructions.
 
 ## Operating boundaries
