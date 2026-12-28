@@ -4,7 +4,7 @@ The owner has transferred all remaining Twiggy Genie work to you. This is the ac
 
 ## First five minutes
 
-1. Fetch origin, check Git status and preserve all local work. Read this file from `captain/c6-handoff`. Its parent commit `16c84e8` adds two regression tests and a rehearsal option to the foundation. Use this branch as the starting point for a new candidate branch or integrate that parent into current main after checking divergence. Do not force-push or replace existing work.
+1. Fetch origin, check Git status and preserve all local work. Read this file from `captain/c6-handoff`. The included commit `16c84e8` adds two regression tests and a rehearsal option to the foundation. Use this branch as the starting point for a new candidate branch or integrate that parent into current main after checking divergence. Do not force-push or replace existing work.
 2. Check all branches, pull requests, recent issue comments including #5, #6 and #7, and any owner-supplied patch. Look specifically for `sprint3/meal-planner` and `sprint3/meal-experience`. At transfer neither branch nor a Sprint 3 patch was visible. Earlier Sprint 1 and 2 work is already integrated. Recheck before release.
 3. Read the [current roadmap](sprint-3/README.md), [contract](sprint-3/CONTRACT.md), [fixture](sprint-3/meal-example.json), [backend brief](sprint-3/BACKEND.md), [frontend brief](sprint-3/FRONTEND.md), [captain brief](sprint-3/CAPTAIN.md) and [testing guide](TESTING.md). These are full assignments. Earlier restrictions separating worker file ownership do not prevent C6 working across the stack.
 4. Review [architecture](../ARCHITECTURE.md), [API](API_CONTRACT.md), [chat](CHAT_EVENTS.md), [MCP](MCP_CONTRACT.md), [known limitations](KNOWN_LIMITATIONS.md) and [deployment](DEPLOYMENT.md). Use Node 24, npm ci, isolated local PostgreSQL and Chromium. In a prepared cloud workspace, source /workspace/.twig-pg/activate.sh if present. Do not rely on running services or temporary files surviving the transfer.
@@ -31,3 +31,7 @@ The owner has transferred all remaining Twiggy Genie work to you. This is the ac
 ## Operating boundaries
 
 Use free services only. No real payments, production data changes, unapproved outbound messages, exposed credentials or competition submission edits. Only use https://twiggy-genie-sam300705.vercel.app for read-only live app checks. The short original submission hostname belongs to someone else. Do not access it. Use disposable local data for mutation, load, restart, recovery and fault tests. Keep Gemini optional. After Sprint 3, assess additional needs from measured outcomes before committing to new scope.
+
+## Final C5 verification
+
+The local foundation rehearsal on 16c84e8 completed successfully with strict language checks. All 124 tests, 60 lab cases, 24 language probes and seven review continuations passed. The first-turn comparison showed no changes from Sprint 2. The separate --sprint3 preflight stopped on missing meals.mjs and voice.mjs. Neither Sprint 3 branch appeared in the final remote check. Main remained at b11fde6. No combined release was attempted.
