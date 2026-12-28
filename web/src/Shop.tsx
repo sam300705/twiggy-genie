@@ -1,4 +1,5 @@
-import { ResponseText } from "./Recommendations.js";
+import { ContextBar, Refine, Settings } from "./Discovery.js";
+import { ResponseText, Options, menuChoice } from "./Recommendations.js";
 import { useState, useEffect, useRef } from "react";
 import {
   MapPin,
@@ -21,6 +22,7 @@ import type {
   Restaurant,
   Events,
   ChatInput,
+  SearchContext,
 } from "../../shared/contracts/index.js";
 import { ApiError, client, validReview } from "./api.js";
 import {
@@ -75,9 +77,68 @@ export function Shop({
   const last = useRef<Cart | undefined>(undefined);
   const bottom = useRef<HTMLDivElement>(null);
   const [browse, tab] = useState(false);
+
+  const composer = useRef<HTMLInputElement>(null);
+  const [context, setContext] = useState<SearchContext | null>();
+  const [current, setCurrent] = useState(false);
+  const generation = useRef(0);
+  const previousContext = useRef<SearchContext | undefined>(undefined);
+  const newTurn = useRef(false);
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    [],
+  );
+  function endSession(reason?: string) {
+    generation.current++;
+    exit(reason);
+  }
+  function invalidate() {
+    setCurrent(false);
+    show(undefined);
+    menu(undefined);
+    preview(undefined);
+    retryCatalog.current = undefined;
+  }
+  // One read per operation, including any reconciliation. Search limits
+  // can change without a new cart revision, so order reads by generation.
+  async function readContext(ticket: number, fromChat: boolean) {
+    try {
+      const next = await api.json<SearchContext>("search-context");
+      if (ticket !== generation.current) return;
+      if (next.cart_revision !== last.current?.revision)
+        throw Error("Cart changed");
+      const old = previousContext.current;
+      if (
+        old &&
+        !fromChat &&
+        (JSON.stringify(old.effective) !== JSON.stringify(next.effective) ||
+          JSON.stringify(old.temporary) !== JSON.stringify(next.temporary))
+      )
+        invalidate();
+      previousContext.current = next;
+      profile(next.profile);
+      setContext(next);
+      if (fromChat) setCurrent(true);
+    } catch (e) {
+      if (ticket !== generation.current) return;
+      if (e instanceof ApiError && e.status === 401) return fail(e);
+      invalidate();
+      setContext(null);
+    }
+  }
+  function draftMessage(message: string) {
+    tab(false);
+    write(message);
+    composer.current?.focus();
+  }
   function commit(c: Cart) {
     const old = last.current;
     if (old && old.revision !== c.revision) {
+      setCurrent(false);
+      show(undefined);
+      menu(undefined);
       remember(old.items.length || c.items.length ? old : undefined);
       preview((r) => (r?.revision === c.revision ? r : undefined));
     }
@@ -86,7 +147,9 @@ export function Shop({
   }
   function fail(e: unknown) {
     if (e instanceof ApiError && e.status === 401) {
-      exit("Session expired. Sign in again to reload your cart and orders.");
+      endSession(
+        "Session expired. Sign in again to reload your cart and orders.",
+      );
       return;
     }
     report(
@@ -97,9 +160,16 @@ export function Shop({
           : "Unable to connect. Refresh and check your orders.",
     );
   }
-  async function run(action: () => Promise<void>, reconcile = false) {
+  async function run(
+    action: () => Promise<void>,
+    reconcile = false,
+    kind: "update" | "catalog" | "poll" = "update",
+  ) {
     if (locked.current) return;
     locked.current = true;
+    newTurn.current = false;
+    const ticket = kind === "catalog" ? undefined : ++generation.current;
+    if (kind === "update") setContext(undefined);
     retryCatalog.current = undefined;
     loading(true);
     setApprovalAttempt(false);
@@ -112,13 +182,17 @@ export function Shop({
         preview(undefined);
         try {
           await sync();
-        } catch {
+        } catch (syncError) {
+          if (syncError instanceof ApiError && syncError.status === 401)
+            return fail(syncError);
           report(
             "Connection lost. Refresh cart and orders before trying again.",
           );
         }
       }
     } finally {
+      if (ticket !== undefined && ticket === generation.current && last.current)
+        void readContext(ticket, newTurn.current);
       locked.current = false;
       loading(false);
     }
@@ -153,7 +227,7 @@ export function Shop({
         last.current &&
         document.visibilityState === "visible"
       )
-        run(sync);
+        run(sync, false, "poll");
     }
     const id = setInterval(() => {
       if (orders.some((o) => !["CANCELLED", "DELIVERED"].includes(o.status)))
@@ -168,7 +242,7 @@ export function Shop({
   useEffect(() => {
     if (turns.length && !browse) {
       const area = bottom.current?.parentElement;
-      const turn = area?.querySelector("[aria-live] > section:last-child");
+      const turn = area?.querySelector(".history > section:last-child");
       if (area && turn)
         area.scrollTop +=
           turn.getBoundingClientRect().top - area.getBoundingClientRect().top;
@@ -180,6 +254,7 @@ export function Shop({
     open("Review order");
   }
   async function chat(input: ChatInput) {
+    setCurrent(false);
     preview(undefined);
     tab(false);
     // A message can change session filters even if its response is interrupted.
@@ -241,28 +316,35 @@ export function Shop({
         }
         log((rows) => [...rows.slice(0, -1), { ...turn }]);
       });
-      if (!failed && "message" in input)
-        write((current) => (current === input.message ? "" : current));
     } finally {
       await sync();
+    }
+    if (!failed && "message" in input) {
+      newTurn.current = true;
+      write((current) => (current === input.message ? "" : current));
     }
   }
   function ask(message: string) {
     if (!locked.current && message.trim()) {
+      composer.current?.focus();
       write(message);
       run(() => chat({ message }), true);
     }
   }
   // Only read-only catalog requests can be replayed by Refresh.
   function loadCatalog(read: () => Promise<void>) {
-    run(async () => {
-      try {
-        await read();
-      } catch (error) {
-        retryCatalog.current = read;
-        throw error;
-      }
-    });
+    run(
+      async () => {
+        try {
+          await read();
+        } catch (error) {
+          retryCatalog.current = read;
+          throw error;
+        }
+      },
+      false,
+      "catalog",
+    );
   }
   async function discover(q: string, cursor?: string) {
     const data = await api.json<Results>(
@@ -282,23 +364,28 @@ export function Shop({
         : data,
     );
   }
+  async function readMenu(r: Restaurant) {
+    const { dishes } = await api.json<Tools["get_menu"][1]>(
+      "restaurants/" + r.id + "/menu",
+    );
+    menu({ ...r, dishes });
+  }
   function edit(e: Edit) {
     preview(undefined);
-    run(
-      async () =>
-        commit(
-          await api.json<Cart>(
-            "cart/items/" + encodeURIComponent(e.dish_id!),
-            {
-              ...e,
-              expected_revision: cart!.revision,
-              request_id: crypto.randomUUID(),
-            },
-            "PATCH",
-          ),
+    run(async () => {
+      commit(
+        await api.json<Cart>(
+          "cart/items/" + encodeURIComponent(e.dish_id!),
+          {
+            ...e,
+            expected_revision: cart!.revision,
+            request_id: crypto.randomUUID(),
+          },
+          "PATCH",
         ),
-      true,
-    );
+      );
+      if (venue) await readMenu(venue);
+    }, true);
   }
   function checkout() {
     if (uncertain) {
@@ -408,7 +495,10 @@ export function Shop({
           <div className="push row">{links}</div>
         </nav>
       </header>
-      <main className="shop" aria-busy={busy}>
+      <main
+        className="shop"
+        aria-busy={busy || (!!cart && context === undefined)}
+      >
         <section className="conversation">
           <div className="tabs">
             <button aria-pressed={!browse} onClick={() => tab(false)}>
@@ -428,6 +518,15 @@ export function Shop({
             </button>
             {demo && <small>Demo</small>}
           </div>
+          {cart && (
+            <ContextBar
+              context={context}
+              total={cart.total}
+              busy={busy}
+              open={() => open("Search settings")}
+              retry={() => run(boot)}
+            />
+          )}
           {!panel && warning}
           <div className="scroll" key={String(browse)}>
             {!p || !cart ? (
@@ -453,7 +552,13 @@ export function Shop({
                 </form>
                 {venue ? (
                   <>
-                    <button className="link" onClick={() => menu(undefined)}>
+                    <button
+                      className="link"
+                      onClick={() => {
+                        menu(undefined);
+                        if (!results) loadCatalog(() => discover(query));
+                      }}
+                    >
                       ← Restaurants
                     </button>
                     <h2>{venue.name}</h2>
@@ -461,17 +566,50 @@ export function Shop({
                       {venue.cuisine} · ★ {venue.rating} ·{" "}
                       {venue.is_open ? "Open" : "Closed"}
                     </p>
-                    <div className="grid">
-                      {venue.dishes.map((d) => (
-                        <DishCard
-                          key={d.id}
-                          d={d}
-                          r={venue}
-                          c={cart}
-                          edit={edit}
-                        />
-                      ))}
-                    </div>
+                    {context &&
+                      venue.dishes.length > 0 &&
+                      !venue.dishes.some(
+                        (d) => d.eligible && venue.is_open,
+                      ) && (
+                        <p>
+                          No available dishes fit here. Try another restaurant
+                          with the same filters.
+                        </p>
+                      )}
+                    {context && (
+                      <Options
+                        key={venue.id + ":" + cart.revision}
+                        choices={venue.dishes
+                          .filter((d) => d.eligible && venue.is_open)
+                          .map(menuChoice)}
+                      >
+                        {(choice, toggle) => (
+                          <DishCard
+                            key={choice.id}
+                            d={venue.dishes.find((d) => d.id === choice.id)!}
+                            r={venue}
+                            c={cart}
+                            edit={edit}
+                            toggle={toggle}
+                          />
+                        )}
+                      </Options>
+                    )}
+                    {context && (
+                      <div className="grid">
+                        {venue.dishes
+                          .filter((d) => !d.eligible || !venue.is_open)
+                          .map((d) => (
+                            <DishCard
+                              key={d.id}
+                              d={d}
+                              r={venue}
+                              c={cart}
+                              edit={edit}
+                            />
+                          ))}
+                      </div>
+                    )}
                     {!venue.dishes.length && (
                       <p>No matching menu items. Try another restaurant.</p>
                     )}
@@ -483,14 +621,7 @@ export function Shop({
                         <Venue
                           key={r.id}
                           r={r}
-                          menu={() =>
-                            loadCatalog(async () => {
-                              const { dishes } = await api.json<
-                                Tools["get_menu"][1]
-                              >("restaurants/" + r.id + "/menu");
-                              menu({ ...r, dishes });
-                            })
-                          }
+                          menu={() => loadCatalog(() => readMenu(r))}
                         />
                       ))}
                     </div>
@@ -506,10 +637,22 @@ export function Shop({
                       </button>
                     )}
                     {results && !results.restaurants.length && (
-                      <p>
-                        No matches in {p.city} for this search and profile. Try
-                        a broader search.
-                      </p>
+                      <div className="empty">
+                        <h3>No matches in {p.city}</h3>
+                        <p>
+                          Try a different dish or restaurant. Your restrictions
+                          stay in place.
+                        </p>
+                        <button
+                          className="outline wide"
+                          onClick={() => {
+                            search("");
+                            loadCatalog(() => discover(""));
+                          }}
+                        >
+                          Browse all with my filters
+                        </button>
+                      </div>
                     )}
                   </>
                 )}
@@ -518,10 +661,10 @@ export function Shop({
               <div className="intro">
                 <img src="/biryani.webp" alt="Paneer rice illustration" />
                 <h2>What are you hungry for?</h2>
-                <Suggestions ask={ask} />
+                <Suggestions ask={draftMessage} />
               </div>
             ) : (
-              <div aria-live="polite">
+              <div className="history">
                 {turns.map((t, i) => (
                   <section key={i}>
                     <p className="question">{t.question}</p>
@@ -545,8 +688,13 @@ export function Shop({
                     ))}
                     <ResponseText
                       text={t.text}
+                      historical={
+                        i < turns.length - 1 ||
+                        (!!t.mode && !current && context !== undefined) ||
+                        (!busy && !t.mode)
+                      }
                       ask={
-                        i === turns.length - 1 && t.mode && !busy
+                        i === turns.length - 1 && t.mode && context && current
                           ? ask
                           : undefined
                       }
@@ -555,8 +703,20 @@ export function Shop({
                 ))}
               </div>
             )}
+            {!browse && context && cart && (
+              <Refine
+                context={context}
+                total={cart.total}
+                draft={draftMessage}
+              />
+            )}
             <div ref={bottom} />
           </div>
+          <span role="status" className="srOnly">
+            {!busy && current && context
+              ? "Genie replied. Check active filters before choosing."
+              : ""}
+          </span>
           {busy && <small role="status">Updating…</small>}
           <button className="mobile dark" onClick={() => open("Cart")}>
             <ShoppingBag /> Your cart · ₹{cart?.total ?? 0}
@@ -570,6 +730,7 @@ export function Shop({
           >
             <Sparkles />
             <input
+              ref={composer}
               aria-label="Message Genie"
               disabled={!!panel}
               maxLength={500}
@@ -605,6 +766,22 @@ export function Shop({
             </p>
           )}
           <div inert={busy}>
+            {panel === "Search settings" &&
+              (cart && context ? (
+                <Settings
+                  context={context}
+                  total={cart.total}
+                  busy={busy}
+                  reset={() => {
+                    open("");
+                    run(() => chat({ message: "reset search" }), true);
+                  }}
+                />
+              ) : context === null ? (
+                <button onClick={() => run(boot)}>Retry settings</button>
+              ) : (
+                <p>Checking settings…</p>
+              ))}
             {panel === "Cart" && basket}
             {panel === "Connect MCP" && <Connect />}
             {panel === "Orders" &&
@@ -646,7 +823,11 @@ export function Shop({
                   <p role="status">
                     Bill changed. Check the updated total before approving.
                   </p>
-                  <button onClick={checkout}>Review again</button>
+                  {context === null ? (
+                    <button onClick={() => run(boot)}>Retry settings</button>
+                  ) : (
+                    <button onClick={checkout}>Review again</button>
+                  )}
                 </>
               ))}
             {p && (panel === "Profile" || panel === "Delivery point") && (
@@ -654,7 +835,7 @@ export function Shop({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const data = new FormData(e.currentTarget);
-                  preview(undefined);
+                  invalidate();
                   run(async () => {
                     if (panel === "Profile") {
                       await api.json("profile", settings(data), "PATCH");
@@ -712,7 +893,7 @@ export function Shop({
                     onClick={() =>
                       run(async () => {
                         await api.json("auth/logout", {});
-                        exit();
+                        endSession();
                       })
                     }
                   >

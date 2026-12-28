@@ -716,3 +716,149 @@ li {
 .venue button {
   clear: both;
 }
+
+.scope,
+.compareBar,
+.refine {
+  background: #edf8f3;
+  color: #174d46;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+button.scope,
+.compareBar,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+button.scope {
+  text-align: left;
+  justify-content: space-between;
+}
+button.scope span {
+  flex: 1 1 145px;
+}
+button.scope:hover {
+  background: #dcefe6;
+}
+.scope button,
+.refine button {
+  background: white;
+  color: var(--teal);
+}
+.limits dt {
+  font-weight: 700;
+}
+.limits dd {
+  margin: 2px 0 14px;
+  color: var(--muted);
+}
+.refine {
+  margin: 16px 0;
+  padding-block: 0;
+}
+.refine[open] {
+  padding-bottom: 12px;
+}
+.refine button {
+  justify-content: flex-start;
+  text-align: left;
+  margin-top: 6px;
+  width: 100%;
+}
+.compareBar {
+  margin: 12px 0;
+  background: #efece5;
+  color: var(--ink);
+}
+.compareBar span {
+  flex: 1 1 130px;
+}
+.choice {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.choice small {
+  margin-top: 4px;
+}
+.choice .facts {
+  flex-wrap: wrap;
+}
+.choice .actions {
+  margin-top: auto;
+}
+.actions button {
+  flex: 1 1 auto;
+  padding-inline: 10px;
+}
+.card button.pick {
+  color: var(--teal);
+  background: #edf8f3;
+}
+.card button.pick[aria-pressed="true"] {
+  color: white;
+  background: #10625a;
+}
+dialog[aria-label="Compare dishes"] {
+  width: min(980px, 96%);
+}
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.comparison button {
+  margin-top: auto;
+}
+@media (max-width: 720px) {
+  .comparison {
+    grid-template-columns: 1fr;
+  }
+  .compareBar,
+  .scope {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .choice {
+    padding: 16px;
+  }
+}
+@media (max-height: 540px) {
+  .shop {
+    height: auto;
+    min-height: calc(100dvh - 65px);
+  }
+  .scroll {
+    flex: auto;
+    max-height: 62dvh;
+  }
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 720px) {
+  dialog,
+  dialog[aria-label="Compare dishes"] {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+@media (min-height: 640px) {
+  .compareBar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .scroll {
+    scroll-padding-top: 100px;
+  }
+}

@@ -161,11 +161,13 @@ export function Basket({
 export function DishCard({
   r,
   d,
+  toggle,
   c,
   edit,
 }: {
   r: Restaurant;
   d: Dish;
+  toggle?: React.ReactNode;
   c: Cart;
   edit: Change;
 }) {
@@ -180,11 +182,13 @@ export function DishCard({
         {d.rating}
       </small>
       <h3>{d.name}</h3>
-      <b>₹{d.price}</b> · {d.eta_minutes} min ETA
+      <span>
+        <b>₹{d.price}</b> per serving · {d.eta_minutes} min ETA
+      </span>
       <p>
         {d.prep_minutes} min prep · Spice {d.spice_level}/5
         <br />
-        Allergens: {d.allergens.join(", ") || "None listed"}
+        Allergens: {d.allergens.join(", ") || "None listed · Safety unknown"}
       </p>
       <details>
         <summary>{blocked ? "Why unavailable?" : "Why this fits"}</summary>
@@ -202,6 +206,7 @@ export function DishCard({
                     : "Exceeds remaining budget.")}{" "}
         Verify allergens directly.
       </details>
+      {toggle}
       <button
         className="outline wide"
         disabled={blocked}
