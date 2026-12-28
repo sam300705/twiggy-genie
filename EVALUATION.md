@@ -1,5 +1,7 @@
 # Chat evaluation
 
+See the [Sprint 5 methodology](docs/sprint-5/README.md) and [case-level release evidence](https://github.com/sam300705/twiggy-genie/commit/604cae30174c4f184cdd2e629794ddd680e816b0#commitcomment-217593873). The original first-turn benchmark scored 31 full, nine partial and zero failed. The separate multi-turn benchmark passed 40/40. The data linked below records earlier runs.
+
 [Original case map and practice design](docs/EVALUATION_MAP.md) · [Runbook](docs/TESTING.md) · [First-turn results](eval/results.md) · [Detailed JSON](eval/results.json) · [Controlled practice](eval/lab.json)
 
 ## Follow-up checks

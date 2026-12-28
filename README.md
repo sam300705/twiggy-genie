@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+**[Sprint 5 demo and interview guide](docs/INTERVIEW_GUIDE.md)** · [Two evaluation methods](docs/sprint-5/README.md) · [Release checks](https://github.com/sam300705/twiggy-genie/actions/workflows/production.yml)
+
 **[Sprint 3 results and release checks](docs/sprint-3/CAPTAIN_REPORT.md)**
 
 **[Sprint 3 · Meal planning, assignments and release checks](docs/sprint-3/README.md)**
