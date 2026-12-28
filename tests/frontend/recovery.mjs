@@ -130,6 +130,20 @@ try {
       },
     );
     await check(
+      "order clarification returns focus after refresh",
+      width,
+      async ({ page, send, button, click, ready }) => {
+        await send("yes");
+        await click("Check orders");
+        await expect(
+          page.getByRole("dialog", { name: "Orders" }),
+        ).toBeVisible();
+        await ready();
+        await page.keyboard.press("Escape");
+        await expect(button("Check orders")).toBeFocused();
+      },
+    );
+    await check(
       "503 discovery retry",
       width,
       async ({ page, click, ready, alert }) => {

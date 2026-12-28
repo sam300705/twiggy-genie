@@ -868,7 +868,7 @@ export function Shop({
                     {i === turns.length - 1 &&
                       current &&
                       context &&
-                      !busy &&
+                      (!busy || panel === "Orders") &&
                       !t.meal &&
                       !t.interrupted &&
                       t.mode && (
@@ -879,7 +879,7 @@ export function Shop({
                           edit={draftMessage}
                           open={(name) => {
                             open(name);
-                            if (name === "Orders") run(sync);
+                            if (name === "Orders") run(sync, false, "poll");
                           }}
                         />
                       )}
