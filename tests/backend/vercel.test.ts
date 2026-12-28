@@ -486,3 +486,38 @@ it("distinguishes a quantity refinement from a new meal and clears a stale displ
   await user.chat("add second");
   await user.check(1, "D0452");
 }, 15000);
+it("refuses a known egg conflict and clarifies an uncertain allergy without editing", async () => {
+  const user = journey(await issue(["egg"], "nonveg"));
+  const refusal = await user.chat("egg fried rice please");
+  expect(refusal.text).toContain("conflicts with your egg exclusion");
+  expect(refusal.cards).toHaveLength(0);
+  const unknown = await user.chat("maybe allergic to nuts");
+  expect(unknown.text).toContain("?");
+  expect(unknown.cards).toHaveLength(0);
+  expect((await user.context()).effective.allergens).toEqual(["egg"]);
+  await user.check();
+}, 15000);
+
+it("requires permission to broaden venue, handles a changed meal and rejects a conflicting city", async () => {
+  const user = journey(await issue(["peanut"]));
+  const missing = await user.chat("two paneer servings at Royal Co 19");
+  expect(missing.cards).toHaveLength(0);
+  expect(missing.text).toMatch(/\?/);
+  const wider = await user.chat("check other restaurants");
+  expect(wider.cards.length).toBeGreaterThan(0);
+  for (const d of wider.cards) {
+    expect(d.name).toMatch(/paneer/i);
+    expect(d.quantity).toBe(2);
+  }
+  const correction = await user.chat("पनीर नहीं, चावल");
+  expect(correction.cards.length).toBeGreaterThan(0);
+  for (const d of correction.cards) {
+    expect(d.name).toMatch(/rice/i);
+    expect(d.quantity).toBe(2);
+  }
+  const city = await user.chat("show rice in Pune");
+  expect(city.cards).toHaveLength(0);
+  expect(city.text).toContain("Bengaluru");
+  await user.chat("add first");
+  await user.check();
+}, 15000);

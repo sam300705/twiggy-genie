@@ -10,6 +10,7 @@ export interface Meal {
   heat?: "mild" | "spicy";
   rank?: "price" | "eta";
   restaurant?: string;
+  unresolved?: boolean;
   cuisine?: string;
 }
 
@@ -36,9 +37,11 @@ export function refine(c: Parsed, previous?: Meal, sameStore?: string) {
     (cuisine && cuisine !== previous?.cuisine);
   const broad =
     /\b(?:any (?:dish|food|meal)|new search|something else|start over)/.test(t);
-  const correction = /\b(instead|actually|rather|change to)\b/.test(t);
+  const correction =
+    c.corrected || /\b(instead|actually|rather|change to)\b/.test(t);
   const keep = previous && !broad && (!different || correction);
   const prior = keep ? previous : undefined;
+  const other = /\b(?:other|another|different|any) restaurants?\b/.test(t);
   const meal: Meal = {
     words: prior && !different ? prior.words : [...new Set(c.words)],
     dessert: c.dessert || (!different && !!prior?.dessert),
@@ -46,30 +49,56 @@ export function refine(c: Parsed, previous?: Meal, sameStore?: string) {
     eta: Number.isFinite(c.eta) ? c.eta : prior?.eta,
     heat: heat ?? prior?.heat,
     rank: rank ?? prior?.rank,
-    restaurant: c.restaurant ?? sameStore ?? prior?.restaurant,
+    unresolved: prior?.unresolved && !other && !c.restaurant && !sameStore,
+    restaurant: other
+      ? undefined
+      : (c.restaurant ?? sameStore ?? prior?.restaurant),
     cuisine: cuisine ?? prior?.cuisine,
   };
-  return { meal, fresh: !keep };
+  return {
+    meal,
+    fresh:
+      !keep ||
+      !!different ||
+      (!!previous && meal.restaurant !== previous.restaurant),
+  };
 }
 
-export function ranked(items: Dish[], meal: Meal) {
+export function ranked(items: Dish[], meal: Meal, cartStore?: string | null) {
   const priority =
     meal.rank === "price"
       ? "price"
       : meal.rank === "eta"
         ? "eta_minutes"
         : undefined;
+  const seen = new Set<string>();
   return [...new Map(items.map((d) => [d.id, d])).values()]
     .sort(
       (a, b) =>
         (priority ? a[priority] - b[priority] : 0) ||
         b.rating - a.rating ||
         a.price - b.price ||
+        Number(b.restaurant_id === cartStore) -
+          Number(a.restaurant_id === cartStore) ||
         a.id.localeCompare(b.id),
     )
+    .filter((d) => {
+      // Identical menu lines at one venue can have different inventory IDs.
+      const key = JSON.stringify([
+        d.restaurant_id,
+        d.name,
+        d.price,
+        d.eta_minutes,
+        d.spice_level,
+        [...d.allergens].sort(),
+      ]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .slice(0, 6);
 }
-export function explain(d: Dish, meal: Meal) {
+export function explain(d: Dish, meal: Meal, cartStore?: string | null) {
   const by =
     meal.rank === "price"
       ? "lowest price"
@@ -89,7 +118,9 @@ export function explain(d: Dish, meal: Meal) {
     d.eta_minutes +
     " min, rating " +
     d.rating +
-    "/5. Check allergens with the restaurant."
+    "/5." +
+    (cartStore ? " Ties favor your cart’s restaurant." : "") +
+    " Check allergens with the restaurant."
   );
 }
 
@@ -110,6 +141,7 @@ export function resolve(c: Parsed, displayed: Dish[], requireId: boolean) {
   if (specific > 1 || (requireId && refs.length > 0) || c.restaurant) return;
   // Only accept a complete edit grammar. In particular a malformed ID,
   // unsupported quantity, negation or conditional cannot fall back to a name.
+  if (/\bdo\b/.test(t) && !c.count) return;
   const rest = t
     .replace(/^(?:add|switch|replace)\b(?: to| with)?\s*/, "")
     .replace(/\b(?:please|the|one|servings|wala|wali|option)\b/g, " ")

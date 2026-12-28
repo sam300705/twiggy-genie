@@ -1,4 +1,4 @@
-import { authenticate, failure } from "../auth/index.js";
+import { authenticate, failure, city } from "../auth/index.js";
 import { sessionProfile } from "./limits.js";
 import { Router, json } from "express";
 import pg from "pg";
@@ -176,7 +176,21 @@ async function turn(
       "Temporary filters cleared. Your profile and cart are unchanged.",
     );
   }
+  if (
+    city.options.some(
+      (name) => name !== p.city && t.split(/\W+/).includes(name.toLowerCase()),
+    )
+  ) {
+    delete s.options;
+    delete s.focus;
+    return say(
+      "Your delivery city is " +
+        p.city +
+        ". Would you like to update your delivery location in Profile first?",
+    );
+  }
   if (parsed.uncertain) {
+    delete s.focus;
     delete s.options;
     return say(
       "Which ingredients or diets should I exclude? I kept your restrictions and cart. Please confirm allergies with the restaurant.",
@@ -195,6 +209,7 @@ async function turn(
       ? emit("order_updated", await call("track_order", { order_id: s.order }))
       : say("Which order? Open Orders to select it.");
   const cart = await call("view_cart", {});
+  const staleCart = s.revision !== undefined && s.revision !== cart.revision;
   if (s.revision !== cart.revision) {
     delete s.meal;
     delete s.focus;
@@ -251,6 +266,7 @@ async function turn(
     emit("cart_updated", next);
     s.revision = next.revision;
     s.focus = quantity ? id : undefined;
+    if (quantity && s.meal) s.meal.qty = quantity;
     say(
       "₹" +
         cart.total +
@@ -269,6 +285,8 @@ async function turn(
     !parsed.restaurant &&
     (cart.items.length || !s.meal)
   ) {
+    if (staleCart || (s.meal && !s.focus && !t.startsWith("remove")))
+      return clarify();
     const expensive = t.startsWith("remove");
     const lines = cart.items.filter((i) =>
       expensive
@@ -323,7 +341,9 @@ async function turn(
           target.id +
           ") for ₹" +
           target.price * q +
-          "? Say Add " +
+          " (allergens: " +
+          (target.allergens.join(", ") || "none listed") +
+          ")? Say Add " +
           q +
           " " +
           target.id +
@@ -361,11 +381,23 @@ async function turn(
       !parsed.safe(live) ||
       live.price !== target.price ||
       live.name !== target.name ||
+      live.spice_level !== target.spice_level ||
       live.eta_minutes > (s.meal?.eta ?? Infinity) ||
       live.allergens.join() !== target.allergens.join()
     )
       return clarify();
     return change(target.id, q, swap ? s.focus : undefined);
+  }
+  if (
+    /\b(?:at|from)\b(?! (?:the )?(?:same|other|another|any|different) (?:store|place|restaurants?)\b)|\br\d+\w*\b/.test(
+      t,
+    )
+  ) {
+    delete s.options;
+    delete s.focus;
+    return say(
+      "Which exact restaurant name or ID should I check? I haven't changed your cart.",
+    );
   }
   const same = /\bsame (?:restaurant|store|place)\b/.test(t);
   const venues = new Set(opts.map((d) => d.restaurant_id));
@@ -374,22 +406,36 @@ async function turn(
       s.meal?.restaurant ??
       (venues.size === 1 ? opts[0].restaurant_id : undefined))
     : undefined;
-  if (same && !store) return say("Which restaurant ID should I keep?");
+  if (
+    same &&
+    (!store || (parsed.restaurant && parsed.restaurant !== store.toLowerCase()))
+  )
+    return say("Which restaurant ID should I keep?");
   const { meal, fresh } = refine(parsed, s.meal, store?.toLowerCase());
   if (fresh) delete s.focus;
-  s.meal = meal;
+  if (meal.unresolved)
+    return say(
+      "I couldn't verify that restaurant. Which restaurant ID should I check?",
+    );
+  // Do not persist unverified user-entered venue names.
+  s.meal = { ...meal, restaurant: undefined, unresolved: !!meal.restaurant };
   s.policy = policy;
   s.requireId = changed && !fresh;
   delete s.options;
   const c = constraints(body.message, p, meal);
   if (
+    c.conflict ||
     (c.words.includes("egg") && c.avoid.has("egg")) ||
     (/prawn/.test(t) && c.avoid.has("shellfish")) ||
     (c.words.some((w) => ["egg", "chicken", "prawn"].includes(w)) &&
       c.diet !== "nonveg")
   )
     return say(
-      "That conflicts with your dietary or allergy settings. Would you like an alternative with the same restrictions?",
+      "That conflicts with your " +
+        (c.conflict
+          ? c.conflict + " exclusion"
+          : "dietary or allergy settings") +
+        ". Would you like a different dish with the same restrictions?",
     );
   const light = /\blight\b/.test(t);
   const { matches } = c;
@@ -405,7 +451,7 @@ async function turn(
     (Number.isFinite(c.eta) && !Number.isSafeInteger(c.eta))
   )
     return say(
-      "No verified match within that budget or quantity. Try another amount or say “reset search”.",
+      "No verified match for those limits. What serving count and delivery time should I check within your budget?",
     );
   const filters = {
     diet: c.diet as Profile["diet"],
@@ -432,14 +478,23 @@ async function turn(
           r.id.toLowerCase() !== restaurant)
       )
         continue;
+      if (restaurant) {
+        s.meal.restaurant = r.id.toLowerCase();
+        delete s.meal.unresolved;
+      }
       found.push(...r.dishes.filter(matches));
     }
     cursor = result.next_cursor ?? undefined;
     if (!cursor) break;
   }
 
-  s.options = ranked(found, meal);
-  if (light)
+  // A known ID can be retried with another meal or a changed ETA.
+  if (restaurant && /^r\d{3}$/.test(restaurant)) {
+    s.meal.restaurant = restaurant;
+    delete s.meal.unresolved;
+  }
+  s.options = ranked(found, meal, cart.restaurant_id);
+  if (light && s.options.length)
     say(
       "Does light mean less spicy or a smaller meal? I checked spice levels up to 2/5. Portion sizes are unverified.\n",
     );
@@ -454,7 +509,9 @@ async function turn(
         ? " The available selection conflicts with your " +
           blocker +
           " exclusion."
-        : "";
+        : restaurant && !s.meal.restaurant
+          ? " I couldn't verify availability at that venue."
+          : " No open menu returned an eligible choice under these filters.";
     say(
       "No verified match" +
         (c.dessert ? " for dessert" : "") +
@@ -477,6 +534,8 @@ async function turn(
         "." +
         reason,
     );
+    if (restaurant && !s.meal.restaurant)
+      return say(" Which restaurant ID should I check?");
     if (restaurant)
       return say(
         cart.items.length
@@ -486,15 +545,15 @@ async function turn(
     if (meal.eta !== undefined)
       return say(" Would you like to change the delivery time limit?");
     if (c.qty > 1 && Number.isFinite(c.budget))
-      return say(
-        " Would you like fewer servings or a different dish within the same budget?",
-      );
+      return say(" Would you like fewer servings within the same budget?");
+    if (meal.heat)
+      return say(" Would you like to change the spice preference?");
     return say(
       " Would you like to try another dish with the same restrictions?",
     );
   }
   list(s.options);
-  say(explain(s.options[0], meal));
+  say(explain(s.options[0], meal, cart.restaurant_id));
   say(
     "\n" +
       [...preferences, Number.isFinite(c.budget) ? "up to ₹" + c.budget : ""]

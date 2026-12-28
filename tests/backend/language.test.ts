@@ -1,3 +1,6 @@
+import { ranked, refine } from "../../server/agent/intent.js";
+import type { Dish } from "../../shared/contracts/index.js";
+import menu from "../../handoff/twiggy_genie_v1/dishes.json";
 import { expect, it } from "vitest";
 import { constraints } from "../../server/agent/plan.js";
 import { nextLimits } from "../../server/agent/limits.js";
@@ -55,4 +58,47 @@ it("protects venue names, reset and IDs", () => {
   expect(nextLimits({ budget: 200 }, "reset search please")).toEqual({
     budget: 200,
   });
+});
+
+it.each(["spicy no peanuts", "nonveg no peanuts", "teekha bina moongfali"])(
+  "keeps negations after modifiers in %s",
+  (text) => {
+    expect(nextLimits({}, text).allergens).toEqual(["peanut"]);
+  },
+);
+it.each(["chawal ki jagah dosa", "चावल नहीं, डोसा", "not rice, dosa"])(
+  "corrects the food without touching limits in %s",
+  (text) => {
+    expect(constraints(text, profile).words).toEqual(["dosa"]);
+    const limits = { budget: 225, allergens: ["soy"] };
+    expect(nextLimits(limits, text)).toEqual(limits);
+  },
+);
+
+it("breaks ties consistently, prefers the cart store and avoids duplicate menu lines", () => {
+  const first = {
+    ...menu[0],
+    eta_minutes: 20,
+    eligible: true,
+    reasons: [],
+  } as Dish;
+  const duplicate = { ...first, id: "D0100" };
+  const local = { ...first, id: "D0101", restaurant_id: "R002" };
+  const faster = {
+    ...local,
+    id: "D0102",
+    eta_minutes: 15,
+    price: first.price + 1,
+  };
+  const candidates = [duplicate, local, first, first, faster];
+  const meal = refine(constraints("cheaper", profile)).meal;
+  expect(ranked(candidates, meal, "R002")).toEqual([local, first, faster]);
+  expect(ranked(candidates.reverse(), meal, "R002")).toEqual([
+    local,
+    first,
+    faster,
+  ]);
+  expect(ranked(candidates, { ...meal, rank: "eta" }, "R002")[0]).toEqual(
+    faster,
+  );
 });

@@ -2,11 +2,38 @@
 // the words inside a named restaurant into a preference.
 const aliases = new Map<string, string>();
 for (const group of [
+  "bengaluru bangalore बेंगलुरु बैंगलोर",
+  "delhi दिल्ली",
+  "pune पुणे",
+  "mumbai मुंबई",
+  "hyderabad हैदराबाद",
+  "chennai चेन्नई",
   "rice चावल चावाल chawal chaawal chaval",
   "biryani बिरयानी बिरियानी biriyani biriani बिर्यानी biryanee",
   "dosa डोसा दोसा डोसे dosai dosha",
   "idli इडली idly",
   "paneer पनीर panir paneeer",
+  "tikka टिक्का",
+  "sambar सांभर sambhar",
+  "vada वडा वड़ा वड़ा",
+  "upma उपमा",
+  "paratha परांठा",
+  "salad सलाद",
+  "pasta पास्ता",
+  "burger बर्गर",
+  "khichdi खिचड़ी khichri",
+  "pizza पिज्जा पिज़्ज़ा",
+  "butter बटर मक्खन",
+  "chaat चाट",
+  "lemon नींबू",
+  "hakka हक्का",
+  "manchurian मंचूरियन",
+  "chinese चाइनीज चाइनीज़",
+  "schezwan शेजवान",
+  "special स्पेशल",
+  "large बड़ा बड़ी",
+  "regular रेगुलर",
+  "combo कॉम्बो",
   "roll रोल रोल्स",
   "thali थाली",
   "dal दाल daal",
@@ -55,10 +82,11 @@ for (const group of [
   "se से",
   "tak तक",
   "rupees रुपये रुपए रुपया rupaye rupay rupaiye rupee",
-  "minutes मिनट मिनिट mins minute",
+  "minutes मिनट मिनिट mins minute minit",
   "budget बजट",
   "servings प्लेट प्लेटें plates plate portions portion सर्विंग serving",
   "one एक ek",
+  "wala वाला वाली वालीं wali",
   "two दो",
   "three तीन teen tin",
   "four चार chaar char",
@@ -74,7 +102,11 @@ for (const group of [
   "cheaper सस्ता सस्ती सस्ते sasta sasti saste cheap",
   "faster जल्दी jaldi fast जल्दीवाला",
   "same वही उसी usi wahi",
-  "restaurant रेस्टोरेंट रेस्तरां",
+  "restaurant रेस्टोरेंट रेस्तरां होटल",
+  "instead बदले बजाय",
+  "replace बदलो badlo",
+  "switch बदलें",
+  "other दूसरे dusre doosre",
   "show दिखाओ दिखाइए dikhao",
   "first पहला पहली pehla pahla pehli",
   "second दूसरा दूसरी dusra doosra dusri doosri",
@@ -82,7 +114,7 @@ for (const group of [
   "fourth चौथा chautha",
   "fifth पाँचवाँ",
   "sixth छठा",
-  "add जोड़ो जोड़ो जोडो jodo डालें ऐड",
+  "add जोड़ो जोड़ना जोड़ो जोडो jodo डालें ऐड",
   "kar कर",
   "do_verb करो karo दीजिए दीजिये",
   "yes हाँ हां haan",
@@ -101,25 +133,36 @@ export function interpret(input: string) {
     .replace(/[।!?]+$/g, "")
     .replace(/[।;，]/g, ",")
     .replace(/[’]/g, "'")
-    .replace(/(\d),(?=\d{3}\b)/g, "$1")
+    .replace(/\b(\d{1,3}),(?=\d{3}\b)/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
   const venue =
     raw.match(/\b(?:at|from)\s+([a-z]+ [a-z]+ \d{1,3})\b/) ??
-    raw.match(/\b(r\d{3})\b/);
+    raw.match(/\b(?:(?:at|from) )?(r\d{3})\b/);
   const body = venue ? raw.replace(venue[0], " ") : raw;
   const text = body
+    .replace(/\bras malai\b/g, "rasmalai")
+    .replace(/\b(?:pea nuts?|ground nuts?)\b/g, "peanut")
     .replace(/\bnon[ -]?(?:veg|vegetarian)\b|नॉन[ -]?वेज/g, "nonveg")
     .replace(/\btree[ _-]nuts?\b|ट्री नट्स?/g, "tree_nut")
     .replace(/[\p{L}\p{M}_]+/gu, (w) => aliases.get(w) ?? w)
-    .replace(/\b(?:no|without) nonveg\b|\bnonveg no\b/g, "veg")
+    .replace(/\b(?:no|without) nonveg\b|\bnonveg no(?=,|$)/g, "veg")
     .replace(/\b(\d+(?:\.\d{1,2})?)\s*(?:rupees|rs)\b/g, "₹$1")
     .replace(/\b(\d+) (?:ke andar|se (?:less|below)|tak)\b/g, "₹$1")
     .replace(/\bbudget (?:of|is)\s+/g, "budget ")
-    .replace(/\b(?:kam|less) spicy\b|\bspicy (?:less|no)\b/g, "mild")
-    .replace(/\b(?:do|two) kar (?:do|two|do_verb)\b/g, "make it two")
+    .replace(/\b(?:kam|less) spicy\b|\bspicy (?:less|no(?=,|$))\b/g, "mild")
+    .replace(/^do kar (?:do|two|do_verb)$/, "make it two")
+    .replace(/(?:\bki jagah|की जगह|ke instead)\s+/gu, "instead ")
+    .replace(
+      /^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?= kar (?:do|two|do_verb)$)/g,
+      "make it $&",
+    )
+    .replace(/^(make it \w+) kar (?:do|two|do_verb)$/, "$1")
     .replace(/\badd(?: kar)? (?:do|two|do_verb)$/, "add")
+    .replace(/\b(?:please )?add (.+?) kar (?:do|two|do_verb)$/, "add $1")
+    .replace(/^please (add|replace|switch)\b/, "$1")
     .replace(/^(.+?) (?:wala |wali )?add$/, "add $1")
+    .replace(/^(.+?) se replace$/, "replace $1")
     .replace(/\s+/g, " ")
     .replace(/[.!?]+$/, "")
     .trim();
@@ -147,7 +190,7 @@ export function servings(text: string) {
       " ",
     )
     .replace(
-      /\bdo (?=(?:servings|dosa|paneer|rice|biryani|idli|thali|roll|chicken|dessert|egg|masala|dal|naan|paratha|d\d+|veg|spicy|mild)\b)/g,
+      /\bdo (?=(?:servings|dosas?|paneer|rice|biryanis?|idlis?|thali|rolls?|chicken|dessert|egg|masala|dal|naan|paratha|d\d+|veg|spicy|mild|first|second|third)\b)/g,
       "two ",
     );
   const counts = Array.from(
