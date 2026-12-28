@@ -81,6 +81,7 @@ execFileSync("sha256sum", ["-c", "SHA256SUMS"], {
 });
 ts("scripts/audit-desserts.mjs", "--strict");
 run("npm", "run", "lab");
+if (sprint3) run("node", "tests/integration/meal-journey.mjs");
 await admin.connect();
 let child,
   created = false;

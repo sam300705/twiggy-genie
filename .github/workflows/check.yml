@@ -31,29 +31,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run check
-      - run: (cd handoff && sha256sum -c SHA256SUMS)
-      - if: hashFiles('server/http/**','server/mcp/**') != ''
-        run: npm run backend
-      - if: hashFiles('web/**') != ''
-        run: npm run frontend
-      - if: hashFiles('web/index.html') != ''
-        run: npm run build
-      - if: hashFiles('tests/integration/**') != ''
-        run: npx vitest run tests/integration
-      - if: hashFiles('eval/lab.ts') != ''
-        run: npm run lab
-      - if: hashFiles('web/index.html') != '' && hashFiles('server/integration/index.ts') != ''
-        name: Browser checkout and isolated first-turn evaluation
-        run: |
-          npm run db
-          npx playwright install --with-deps chromium
-          npm start &
-          server=$!
-          trap 'kill "$server" || true' EXIT
-          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 http://localhost:3000/api/ready
-          npm run browser
-          npm run eval
-          node_modules/.bin/tsx tests/integration/continuations.ts
+      - run: npx playwright install --with-deps chromium
+      - name: Run isolated release rehearsal including meal and voice journeys
+        run: node scripts/rehearse.mjs --sprint3
       - if: always()
         run: echo "$GITHUB_SHA — ${{ job.status }}. See step logs for failures and skipped suites." >> "$GITHUB_STEP_SUMMARY"
