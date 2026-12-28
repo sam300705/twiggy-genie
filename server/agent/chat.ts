@@ -1,4 +1,4 @@
-import { authenticate, failure } from "../auth/index.js";
+import { authenticate, failure, city } from "../auth/index.js";
 import { sessionProfile } from "./limits.js";
 import { Router, json } from "express";
 import pg from "pg";
@@ -13,7 +13,18 @@ import type {
 import { connect, type Emit } from "./mcp.js";
 import { constraints } from "./plan.js";
 import { suggest } from "./provider.js";
+import {
+  refine,
+  resolve,
+  ranked,
+  explain,
+  hasReference,
+  type Meal,
+} from "./intent.js";
 interface State {
+  meal?: Meal;
+  policy?: string;
+  requireId?: boolean;
   options?: Dish[];
   focus?: string;
   revision?: number;
@@ -141,19 +152,48 @@ async function turn(
     });
     if ("confirmation_id" in result) return review(result);
     s.order = result.order_id;
+    delete s.meal;
     delete s.focus;
     delete s.options;
 
     emit("order_updated", result);
     return;
   }
-  const t = body.message.toLowerCase().replace(/[.!?]+$/, "");
+  const parsed = constraints(body.message, p);
+  const { t } = parsed;
+  const policy = hash(
+    JSON.stringify([p.city, p.diet, [...p.allergens].sort(), p.budget]),
+  );
+  const changed = !!s.options?.length && s.policy !== policy;
   delete s.pending;
-  if (t === "reset search") {
+  if (/^reset search[.!?]*$/i.test(body.message)) {
+    delete s.meal;
+    delete s.policy;
+    delete s.requireId;
     delete s.options;
     delete s.focus;
     return say(
       "Temporary filters cleared. Your profile and cart are unchanged.",
+    );
+  }
+  if (
+    city.options.some(
+      (name) => name !== p.city && t.split(/\W+/).includes(name.toLowerCase()),
+    )
+  ) {
+    delete s.options;
+    delete s.focus;
+    return say(
+      "Your delivery city is " +
+        p.city +
+        ". Would you like to update your delivery location in Profile first?",
+    );
+  }
+  if (parsed.uncertain) {
+    delete s.focus;
+    delete s.options;
+    return say(
+      "Which ingredients or diets should I exclude? I kept your restrictions and cart. Please confirm allergies with the restaurant.",
     );
   }
   if (
@@ -169,7 +209,9 @@ async function turn(
       ? emit("order_updated", await call("track_order", { order_id: s.order }))
       : say("Which order? Open Orders to select it.");
   const cart = await call("view_cart", {});
+  const staleCart = s.revision !== undefined && s.revision !== cart.revision;
   if (s.revision !== cart.revision) {
+    delete s.meal;
     delete s.focus;
     delete s.options;
     s.revision = cart.revision;
@@ -186,7 +228,16 @@ async function turn(
     return cart.items.length
       ? preview()
       : say("Your cart is empty. What would you like?");
-  const opts = (s.options ?? []).filter(constraints("", p).safe);
+  const opts = s.options ?? [];
+  const clarify = () =>
+    say(
+      "Which exact dish ID from the latest list should I use? Your cart is unchanged.",
+    );
+  const validCount = (n: number) => Number.isInteger(n) && n >= 1 && n <= 99;
+  if (parsed.count !== undefined && !validCount(parsed.count))
+    return say(
+      "How many servings would you like, from 1 to 99? Your cart is unchanged.",
+    );
   const list = (ds: Dish[]) =>
     say(
       ds
@@ -215,6 +266,7 @@ async function turn(
     emit("cart_updated", next);
     s.revision = next.revision;
     s.focus = quantity ? id : undefined;
+    if (quantity && s.meal) s.meal.qty = quantity;
     say(
       "₹" +
         cart.total +
@@ -226,7 +278,15 @@ async function turn(
     );
     if (next.items.length) await preview();
   };
-  if (/^(make it two|do kar do|double it|remove the expensive one)/.test(t)) {
+  if (
+    /^(?:make it (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)(?: servings)?|double it|remove the expensive one)$/.test(
+      t,
+    ) &&
+    !parsed.restaurant &&
+    (cart.items.length || !s.meal)
+  ) {
+    if (staleCart || (s.meal && !s.focus && !t.startsWith("remove")))
+      return clarify();
     const expensive = t.startsWith("remove");
     const lines = cart.items.filter((i) =>
       expensive
@@ -234,83 +294,172 @@ async function turn(
         : i.dish_id === s.focus || cart.items.length === 1,
     );
     if (lines.length !== 1) return say("Which dish should I change?");
-    const line = lines[0],
-      q = expensive ? 0 : t.startsWith("double") ? 2 * line.quantity : 2;
+    const line = lines[0];
+    const q = expensive
+      ? 0
+      : t === "double it"
+        ? 2 * line.quantity
+        : parsed.count;
+    if (q === undefined || (!expensive && !validCount(q)) || changed)
+      return clarify();
     const budget = p.budget ?? Infinity;
     if (cart.total + (q - line.quantity) * line.price > budget) {
       say(
-        "Over budget. Cart unchanged. Choose a cheaper replacement explicitly.",
+        "Over budget. Cart unchanged. Choose a cheaper replacement explicitly.\n",
       );
-      return list(opts.filter((d) => d.price * q <= budget));
+      const choices = opts.filter(
+        (d) =>
+          parsed.safe(d) &&
+          d.price * q <= budget &&
+          d.restaurant_id === cart.restaurant_id,
+      );
+      s.options = choices;
+      s.requireId = true;
+      if (s.meal) s.meal.qty = q;
+      if (choices.length) {
+        list(choices);
+        say("\nQuantity requested: " + q + ".");
+      }
+      return;
     }
     return change(line.dish_id, q);
   }
-  if (/^(add|switch|replace)\b/.test(t)) {
-    const swap = !t.startsWith("add");
-    const c = constraints(t, p);
-    // A malformed or unknown ID must never fall back to a name match.
-    const clarify = () => say("Which exact dish ID should I use?");
-    const ids = t.match(/\bd\d\w*/g) ?? [];
+  const edit = /^(add|switch|replace)\b/.test(t);
+  if (edit || hasReference(t)) {
+    const swap = /^(switch|replace)\b/.test(t);
+    const target = resolve(parsed, opts, !!s.requireId);
+    if (changed || !target || !parsed.safe(target)) return clarify();
+    const q = parsed.count ?? s.meal?.qty ?? 1;
+    if (!validCount(q)) return clarify();
+    if (!edit)
+      return say(
+        "Add " +
+          q +
+          " × " +
+          target.name +
+          " (" +
+          target.id +
+          ") for ₹" +
+          target.price * q +
+          " (allergens: " +
+          (target.allergens.join(", ") || "none listed") +
+          ")? Say Add " +
+          q +
+          " " +
+          target.id +
+          " to edit the cart.",
+      );
     if (
-      ids.length > 1 ||
-      /\b(?:not|or|instead of|except|maybe|unless|if|but|don't)\b/.test(t)
+      swap &&
+      (!s.focus ||
+        s.focus === target.id ||
+        !cart.items.some((i) => i.dish_id === s.focus) ||
+        cart.items.some((i) => i.dish_id === target.id))
     )
       return clarify();
-    const options = ids.length
-      ? opts.filter((d) => ids[0] === d.id.toLowerCase())
-      : opts.filter((d) =>
-          /milder/.test(t)
-            ? d.spice_level === Math.min(...opts.map((x) => x.spice_level))
-            : c.words.length && c.matches(d),
-        );
-    if (options.length !== 1 || (swap && !s.focus)) return clarify();
-    const d = options[0];
-    if (!c.safe(d)) return say("That edit conflicts with your constraints.");
-    const budget = p.budget ?? Infinity;
+    if (cart.restaurant_id && cart.restaurant_id !== target.restaurant_id)
+      return say(
+        "Your cart belongs to a different restaurant. Would you like choices from the current restaurant? Cart unchanged.",
+      );
+    const previous = cart.items.find(
+      (i) => i.dish_id === (swap ? s.focus : target.id),
+    );
     if (
       cart.total +
-        d.price * c.qty -
-        cart.items
-          .filter((i) => i.dish_id === (swap ? s.focus : d.id))
-          .reduce((n, i) => n + i.quantity * i.price, 0) >
-      budget
+        target.price * q -
+        (previous ? previous.price * previous.quantity : 0) >
+      (p.budget ?? Infinity)
     )
       return say("Over budget. Cart unchanged.");
-    return change(d.id, c.qty, swap ? s.focus : undefined);
+    // The saved list identifies the choice, but is not authority for availability.
+    const menu = await call("get_menu", {
+      restaurant_id: target.restaurant_id,
+    });
+    const live = menu.dishes.find((d) => d.id === target.id);
+    if (
+      !live ||
+      !parsed.safe(live) ||
+      live.price !== target.price ||
+      live.name !== target.name ||
+      live.spice_level !== target.spice_level ||
+      live.eta_minutes > (s.meal?.eta ?? Infinity) ||
+      live.allergens.join() !== target.allergens.join()
+    )
+      return clarify();
+    return change(target.id, q, swap ? s.focus : undefined);
   }
-  const c = constraints(t, p);
   if (
+    /\b(?:at|from)\b(?! (?:the )?(?:same|other|another|any|different) (?:store|place|restaurants?)\b)|\br\d+\w*\b/.test(
+      t,
+    )
+  ) {
+    delete s.options;
+    delete s.focus;
+    return say(
+      "Which exact restaurant name or ID should I check? I haven't changed your cart.",
+    );
+  }
+  const same = /\bsame (?:restaurant|store|place)\b/.test(t);
+  const venues = new Set(opts.map((d) => d.restaurant_id));
+  const store = same
+    ? (cart.restaurant_id ??
+      s.meal?.restaurant ??
+      (venues.size === 1 ? opts[0].restaurant_id : undefined))
+    : undefined;
+  if (
+    same &&
+    (!store || (parsed.restaurant && parsed.restaurant !== store.toLowerCase()))
+  )
+    return say("Which restaurant ID should I keep?");
+  const { meal, fresh } = refine(parsed, s.meal, store?.toLowerCase());
+  if (fresh) delete s.focus;
+  if (meal.unresolved)
+    return say(
+      "I couldn't verify that restaurant. Which restaurant ID should I check?",
+    );
+  // Do not persist unverified user-entered venue names.
+  s.meal = { ...meal, restaurant: undefined, unresolved: !!meal.restaurant };
+  s.policy = policy;
+  s.requireId = changed && !fresh;
+  delete s.options;
+  const c = constraints(body.message, p, meal);
+  if (
+    c.conflict ||
     (c.words.includes("egg") && c.avoid.has("egg")) ||
     (/prawn/.test(t) && c.avoid.has("shellfish")) ||
     (c.words.some((w) => ["egg", "chicken", "prawn"].includes(w)) &&
       c.diet !== "nonveg")
   )
     return say(
-      "That conflicts with your dietary or allergy settings. Would you like an alternative with the same restrictions?",
+      "That conflicts with your " +
+        (c.conflict
+          ? c.conflict + " exclusion"
+          : "dietary or allergy settings") +
+        ". Would you like a different dish with the same restrictions?",
     );
   const light = /\blight\b/.test(t);
-  const matches = (d: Dish) => c.matches(d) && (!light || d.spice_level <= 2);
-  const cuisine = t.match(
-    /\b(chinese|north indian|south indian|street food|seafood)\b/,
-  )?.[1];
-  const restaurant =
-    t.match(
-      /\b(?:from|at) ([^,]+?)(?=,| (?:within|under|without|below|excluding|avoid|no|budget)\b|$)/,
-    )?.[1] ?? t.match(/\br[0-9]{3}\b/)?.[0];
+  const { matches } = c;
+  const { restaurant, cuisine } = meal;
   const modelQuery =
     restaurant || cuisine || light || c.dessert || c.words.length
       ? undefined
       : await suggest(t);
   if (modelQuery) markModel();
-  if (c.qty < 1 || c.qty > 99 || c.budget < c.qty)
+  if (
+    !validCount(c.qty) ||
+    c.budget < c.qty ||
+    (Number.isFinite(c.eta) && !Number.isSafeInteger(c.eta))
+  )
     return say(
-      "No verified match within that budget or quantity. Try another amount or say “reset search”.",
+      "No verified match for those limits. What serving count and delivery time should I check within your budget?",
     );
   const filters = {
     diet: c.diet as Profile["diet"],
     allergens: [...c.avoid],
     max_eta: isFinite(c.eta) ? c.eta : undefined,
-    max_price: isFinite(c.budget) ? Math.floor(c.budget / c.qty) : undefined,
+    max_price: isFinite(c.budget)
+      ? Math.min(10000000, Math.floor(c.budget / c.qty))
+      : undefined,
     query: restaurant ?? c.words[0] ?? modelQuery,
     cuisine,
   };
@@ -323,27 +472,29 @@ async function turn(
     for (const r of result.restaurants) {
       if (
         !r.is_open ||
+        r.city !== p.city ||
         (restaurant &&
           r.name.toLowerCase() !== restaurant &&
           r.id.toLowerCase() !== restaurant)
       )
         continue;
+      if (restaurant) {
+        s.meal.restaurant = r.id.toLowerCase();
+        delete s.meal.unresolved;
+      }
       found.push(...r.dishes.filter(matches));
     }
     cursor = result.next_cursor ?? undefined;
     if (!cursor) break;
   }
 
-  s.options = found
-    .sort(
-      (a, b) =>
-        (/cheaper|cheapest/.test(t) ? a.price - b.price : 0) ||
-        (/fastest|quickest/.test(t) ? a.eta_minutes - b.eta_minutes : 0) ||
-        b.rating - a.rating ||
-        a.price - b.price,
-    )
-    .slice(0, 6);
-  if (light)
+  // A known ID can be retried with another meal or a changed ETA.
+  if (restaurant && /^r\d{3}$/.test(restaurant)) {
+    s.meal.restaurant = restaurant;
+    delete s.meal.unresolved;
+  }
+  s.options = ranked(found, meal, cart.restaurant_id);
+  if (light && s.options.length)
     say(
       "Does light mean less spicy or a smaller meal? I checked spice levels up to 2/5. Portion sizes are unverified.\n",
     );
@@ -352,18 +503,24 @@ async function turn(
     ...(c.avoid.size ? ["excluding " + [...c.avoid].join(", ")] : []),
   ].filter(Boolean);
   if (!s.options.length) {
-    const reason =
-      blocker && c.avoid.has(blocker)
+    const reason = cursor
+      ? " Availability beyond the checked menus is unknown."
+      : blocker && c.avoid.has(blocker)
         ? " The available selection conflicts with your " +
           blocker +
           " exclusion."
-        : "";
+        : restaurant && !s.meal.restaurant
+          ? " I couldn't verify availability at that venue."
+          : " No open menu returned an eligible choice under these filters.";
     say(
       "No verified match" +
         (c.dessert ? " for dessert" : "") +
         " in " +
         p.city +
         (restaurant ? " at the requested restaurant" : "") +
+        (meal.words.length ? " for " + meal.words.join(" ") : "") +
+        (meal.heat ? " (" + meal.heat + ")" : "") +
+        (meal.eta !== undefined ? " within " + meal.eta + " min" : "") +
         (c.qty > 1 ? " for " + c.qty + " servings" : "") +
         (Number.isFinite(c.budget)
           ? " within ₹" +
@@ -377,52 +534,29 @@ async function turn(
         "." +
         reason,
     );
-    // Offer a different store or cuisine only as a question. Keep every
-    // explicit dish, dietary, quantity, time and price limit in force.
-    if ((restaurant || cuisine || modelQuery) && !cart.items.length) {
-      const alternatives = await call("search_restaurants", {
-        ...filters,
-        query: c.words[0],
-        cuisine: restaurant ? cuisine : undefined,
-      });
-      for (const store of alternatives.restaurants) {
-        if (!store.is_open || store.city !== p.city) continue;
-        const dish = store.dishes.find(matches);
-        if (dish)
-          return say(
-            " Would you consider " +
-              dish.name +
-              " from " +
-              store.name +
-              " instead (₹" +
-              dish.price * c.qty +
-              " for " +
-              c.qty +
-              ", " +
-              dish.eta_minutes +
-              " min, allergens: " +
-              (dish.allergens.join(", ") || "none listed") +
-              ")? Ask for the menu at " +
-              store.name +
-              ".",
-          );
-      }
-    }
-    if (c.qty > 1 && Number.isFinite(c.budget))
+    if (restaurant && !s.meal.restaurant)
+      return say(" Which restaurant ID should I check?");
+    if (restaurant)
       return say(
-        " Would you like fewer servings or a different dish within the same budget?",
+        cart.items.length
+          ? " Would you like another dish at that restaurant while keeping your cart?"
+          : " Would you like me to check other restaurants with the same restrictions?",
       );
+    if (meal.eta !== undefined)
+      return say(" Would you like to change the delivery time limit?");
+    if (c.qty > 1 && Number.isFinite(c.budget))
+      return say(" Would you like fewer servings within the same budget?");
+    if (meal.heat)
+      return say(" Would you like to change the spice preference?");
     return say(
       " Would you like to try another dish with the same restrictions?",
     );
   }
   list(s.options);
+  say(explain(s.options[0], meal, cart.restaurant_id));
   say(
     "\n" +
-      [
-        ...preferences,
-        Number.isFinite(c.budget) ? "up to ₹" + c.budget : "",
-      ]
+      [...preferences, Number.isFinite(c.budget) ? "up to ₹" + c.budget : ""]
         .filter(Boolean)
         .join(" · "),
   );
