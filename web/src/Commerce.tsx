@@ -282,10 +282,13 @@ export function Checkout({
   refresh: () => void;
 }) {
   const [now, tick] = useState(Date.now);
+  const valid = validReview(r, c.revision, now);
+  const first = r.steps === 2 && r.step === 1;
   useEffect(() => {
+    if (!valid) return;
     const id = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [valid]);
   return (
     <>
       <b>
@@ -299,18 +302,37 @@ export function Checkout({
         Verify allergies with the restaurant.{" "}
         {r.steps === 2 ? "Two approvals required above ₹2,000." : ""}
       </p>
-      {validReview(r, c.revision, now) ? (
-        <button className="primary wide sticky" onClick={approve}>
-          {r.step === 2
-            ? "Final confirmation"
-            : r.steps === 2
+      <p role="status">
+        {!valid
+          ? "Review expired or changed. Refresh and check the new bill before approving."
+          : first
+            ? "Step 1 only reviews the amount. Step 2 places the order."
+            : "This confirmation places your order."}
+      </p>
+      {valid ? (
+        <>
+          <p role="timer" aria-live="off">
+            Review expires in{" "}
+            {Math.ceil((Date.parse(r.expires_at) - now) / 1000)}s
+          </p>
+          <button
+            className="primary wide sticky"
+            onClick={approve}
+            onKeyDown={(e) => {
+              if (e.repeat && e.key === "Enter") e.preventDefault();
+            }}
+          >
+            {first
               ? "Approve step 1"
-              : "Confirm"}{" "}
-          ₹{r.total} · {Math.ceil((Date.parse(r.expires_at) - now) / 1000)}s
-        </button>
+              : r.step === 2
+                ? "Final confirmation"
+                : "Confirm"}{" "}
+            ₹{r.total}
+          </button>
+        </>
       ) : (
         <button className="primary wide" onClick={refresh}>
-          Review expired or changed · Refresh
+          Refresh review
         </button>
       )}
     </>
