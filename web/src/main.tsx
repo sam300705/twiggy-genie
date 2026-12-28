@@ -51,6 +51,7 @@ function App() {
   if (session)
     return (
       <Shop
+        key={session.token}
         {...session}
         exit={(reason = "") => {
           enter(undefined);
