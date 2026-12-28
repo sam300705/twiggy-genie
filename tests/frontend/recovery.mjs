@@ -87,6 +87,49 @@ try {
       },
     );
     await check(
+      "keyboard clarification and draft preservation",
+      width,
+      async ({ page, send, button, click }) => {
+        const request = "Show me something to eat";
+        const reply = "Which ingredients or diets should I exclude?";
+        let chats = 0;
+        await page.route("**/api/chat", (route) => {
+          chats++;
+          return route.fulfill({
+            contentType: "text/event-stream",
+            body:
+              "event: text\ndata: " +
+              JSON.stringify({ text: reply }) +
+              '\n\nevent: done\ndata: {"mode":"limited"}\n\n',
+          });
+        });
+        await send(request);
+        const composer = page.getByLabel("Message Genie");
+        await composer.focus();
+        await page.keyboard.press("Shift+Tab");
+        await expect(button("Go to latest reply")).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("heading", { name: /Genie/ }).last(),
+        ).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(button("Edit request")).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(composer).toBeFocused();
+        await expect(composer).toHaveValue(request);
+        await composer.fill("No dairy");
+        await click("Continue your draft");
+        await expect(composer).toHaveValue("No dairy");
+        await click("Check profile");
+        await expect(
+          page.getByRole("dialog", { name: "Profile" }),
+        ).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(button("Check profile")).toBeFocused();
+        expect(chats).toBe(1);
+      },
+    );
+    await check(
       "503 discovery retry",
       width,
       async ({ page, click, ready, alert }) => {
@@ -143,6 +186,10 @@ try {
         expect(dropped).toBe(true);
         await expect(alert).toContainText("interrupted");
         await expect(dialog).toHaveCount(0);
+        await expect(page.locator(".interrupted")).toContainText(
+          "Reply incomplete",
+        );
+        await expect(button("Edit request")).toHaveCount(0);
         if (width === 390)
           await expect(
             page.getByRole("button", { name: /Your cart/ }),

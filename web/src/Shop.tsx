@@ -7,7 +7,8 @@ import {
   type Plans,
 } from "./Meals.js";
 import { Voice } from "./Voice.js";
-import { Mic, Utensils } from "lucide-react";
+import { FollowUp } from "./FollowUp.js";
+import { Mic, Utensils, MessageCircle } from "lucide-react";
 import type { MealSuggestion } from "../../shared/contracts/index.js";
 import { ContextBar, Refine, Settings } from "./Discovery.js";
 import { ResponseText, Options, menuChoice } from "./Recommendations.js";
@@ -48,6 +49,7 @@ import {
 import { Basket, Venue, DishCard, Checkout, Receipt } from "./Commerce.js";
 
 type Turn = {
+  interrupted?: boolean;
   meal?: boolean;
   question: string;
   text: string;
@@ -96,6 +98,7 @@ export function Shop({
   const bottom = useRef<HTMLDivElement>(null);
   const [browse, tab] = useState(false);
 
+  const latest = useRef<HTMLHeadingElement>(null);
   const composer = useRef<HTMLInputElement>(null);
   const [context, setContext] = useState<SearchContext | null>();
   const [current, setCurrent] = useState(false);
@@ -273,7 +276,7 @@ export function Shop({
         area.scrollTop +=
           turn.getBoundingClientRect().top - area.getBoundingClientRect().top;
     }
-  }, [turns, browse]);
+  }, [turns.length, browse]);
   function bill(r: Review, fromChat: boolean) {
     preview(r);
     source(fromChat);
@@ -351,7 +354,15 @@ export function Shop({
         log((rows) => [...rows.slice(0, -1), { ...turn }]);
       });
     } finally {
-      await sync();
+      try {
+        await sync();
+      } catch (e) {
+        failed = true;
+        throw e;
+      } finally {
+        if (failed || !turn.mode)
+          log((rows) => [...rows.slice(0, -1), { ...turn, interrupted: true }]);
+      }
     }
     if (!failed && "message" in input) {
       if (turn.meal) {
@@ -796,20 +807,32 @@ export function Shop({
                 {turns.map((t, i) => (
                   <section key={i}>
                     <p className="question">{t.question}</p>
-                    <b className="eyebrow">
-                      <Sparkles /> Genie{" "}
+                    <h3
+                      className="eyebrow"
+                      tabIndex={-1}
+                      ref={i === turns.length - 1 ? latest : undefined}
+                    >
+                      <Sparkles aria-hidden /> Genie{" "}
                       {t.mode === "limited"
                         ? " · Limited mode"
                         : t.mode === "gemini"
                           ? " · Gemini"
                           : ""}
-                    </b>
+                    </h3>
+                    {t.interrupted && (
+                      <p className="interrupted">
+                        Reply incomplete. Check your cart and Orders before
+                        trying again.
+                      </p>
+                    )}
                     {t.tools.map((tool, j) => (
                       <details key={j}>
                         <summary>
                           {tool.name.replaceAll("_", " ")} ·{" "}
                           {tool.result ||
-                            (t.mode || !busy ? "Interrupted" : "Running")}
+                            (t.interrupted || t.mode || !busy
+                              ? "Interrupted"
+                              : "Running")}
                         </summary>
                         MCP · {tool.name} · Client timing
                       </details>
@@ -842,6 +865,24 @@ export function Shop({
                         }
                       />
                     )}
+                    {i === turns.length - 1 &&
+                      current &&
+                      context &&
+                      !busy &&
+                      !t.meal &&
+                      !t.interrupted &&
+                      t.mode && (
+                        <FollowUp
+                          text={t.text}
+                          question={t.question}
+                          draft={draft}
+                          edit={draftMessage}
+                          open={(name) => {
+                            open(name);
+                            if (name === "Orders") run(sync);
+                          }}
+                        />
+                      )}
                   </section>
                 ))}
               </div>
@@ -869,7 +910,7 @@ export function Shop({
           )}
           <span role="status" className="srOnly">
             {!busy && current && context
-              ? "Genie replied. Check active filters before choosing."
+              ? "Genie replied. Use Go to latest reply to read it and check active filters before choosing."
               : ""}
           </span>
           {busy && <small role="status">Updating…</small>}
@@ -883,7 +924,19 @@ export function Shop({
               ask(draft);
             }}
           >
-            <Sparkles />
+            {!browse && turns.length ? (
+              <button
+                type="button"
+                title="Go to latest reply"
+                aria-label="Go to latest reply"
+                className="link"
+                onClick={() => latest.current?.focus()}
+              >
+                <MessageCircle aria-hidden />
+              </button>
+            ) : (
+              <Sparkles aria-hidden />
+            )}
             <input
               ref={composer}
               aria-label="Message Genie"

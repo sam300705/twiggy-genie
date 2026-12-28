@@ -923,3 +923,20 @@ dialog[aria-label="Compare dishes"] {
 dialog[aria-label="Compare meals"] {
   width: min(990px, 96%);
 }
+
+.followUp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--teal);
+  margin: 12px 0;
+}
+.interrupted {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--rust);
+  color: #9c2911;
+}
+.history .eyebrow {
+  outline-offset: 0;
+  scroll-margin-top: 12px;
+}
