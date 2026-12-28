@@ -25,3 +25,7 @@ Example response after a temporary budget and allergen exclusion
   "cart_revision": 0
 }
 ```
+
+## Meal cart operation
+
+POST /api/cart/meal accepts AddMeal and returns Cart. Read the [Sprint 3 contract and failure semantics](sprint-3/CONTRACT.md). This endpoint does not create a review or an order.

@@ -1,6 +1,6 @@
 # Captain C5 handover · Twiggy Genie
 
-**[Sprint 2 · P1 roadmap, assignments and release checks](sprint-2/README.md)**
+**[Sprint 3 · Meal planning, assignments and release checks](sprint-3/README.md)**
 
 You are Captain C5, taking over from C4. Lead engineering, research, integration, testing and release management for [sam300705/twiggy-genie](https://github.com/sam300705/twiggy-genie). Coordinate two coworkers in parallel. Use this document as the starting point for the handover. Earlier handoffs describe historical assignments and include obsolete release instructions.
 

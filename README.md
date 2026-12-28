@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-**[Sprint 2 · P1 roadmap, assignments and release checks](docs/sprint-2/README.md)**
+**[Sprint 3 · Meal planning, assignments and release checks](docs/sprint-3/README.md)**
 
 [Captain C5 handover and release evidence](docs/CAPTAIN_C5.md)
 

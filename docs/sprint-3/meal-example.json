@@ -1,0 +1,16 @@
+{
+  "cart_revision": 0,
+  "meals": [
+    {
+      "restaurant_id": "R019",
+      "restaurant_name": "Royal Co 19",
+      "items": [
+        {"dish_id":"D0451","name":"Veg Hakka Noodles","price":286,"quantity":1,"allergens":["gluten","soy"],"spice_level":1},
+        {"dish_id":"D0459","name":"Schezwan Fried Rice (Special)","price":228,"quantity":1,"allergens":["soy"],"spice_level":5}
+      ],
+      "total":514,
+      "eta_minutes":42,
+      "reason":"Two vegetarian dishes at one restaurant for ₹514."
+    }
+  ]
+}
