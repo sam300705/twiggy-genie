@@ -1,3 +1,4 @@
+import { interpret, servings } from "./language.js";
 import type { Dish, Profile } from "../../shared/contracts/index.js";
 
 // Keep dish descriptors separate from restaurant names and preference clauses.
@@ -28,15 +29,7 @@ function dishWords(food: string) {
 }
 
 export function constraints(text: string, p: Profile) {
-  const t = text
-    .toLowerCase()
-    .replace(/(\d),(?=\d)/g, "$1")
-    .replace(/\bnon[ -]?(?:veg|vegetarian)\b/g, "nonveg")
-    .replace(/tree[ -]nuts?/g, "tree_nut")
-    .replace(/\bsoya\b/g, "soy")
-    .replace(/\bmilk\b/g, "dairy")
-    .replace(/\b(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rs)\b/g, "₹$1")
-    .replace(/\bbudget (?:of|is)\s+/g, "budget ");
+  const { text: t, restaurant } = interpret(text);
   const caps = Array.from(
     t
       .replace(/\d+\s*min\w*/g, "")
@@ -49,26 +42,8 @@ export function constraints(text: string, p: Profile) {
   const eta = Math.min(
     ...Array.from(t.matchAll(/(\d+)\s*min/g), (m) => Number(m[1])),
   );
-  const count = t.match(
-    /(?:^|\b(?:order|add|get|for|switch to|replace with)\s+(?:me\s+)?)(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?!\s*(?:min|ke andar|rupees?|rs\b))/,
-  )?.[1];
-  const qty = count
-    ? /^\d/.test(count)
-      ? Number(count)
-      : [
-          "",
-          "one",
-          "two",
-          "three",
-          "four",
-          "five",
-          "six",
-          "seven",
-          "eight",
-          "nine",
-          "ten",
-        ].indexOf(count)
-    : 1;
+  const count = servings(t);
+  const qty = count ?? 1;
   const diet: Profile["diet"] =
     p.diet === "jain" || /jain/.test(t)
       ? "jain"
@@ -80,7 +55,7 @@ export function constraints(text: string, p: Profile) {
   const allergen = "(?:dairy|soy|peanuts?|tree_nut|shellfish|gluten|eggs?)";
   const list = String.raw`\b${allergen}\b(?:\s*(?:,\s*(?:and\s+)?|and\s+|or\s+|&\s*)${allergen}\b)*`;
   const named = new RegExp(
-    String.raw`\b(?:no|without|allergic to|avoid|exclude|excluding|bina)\s+${list}|${list}(?:[ -]free|\s+allerg(?:y|ies)|\s+mat (?:dalna|daalna))\b`,
+    String.raw`\b(?:no|without|allergic to|avoid|exclude|excluding|bina|allergy to|free of|do not add|no more)\s+${list}|${list}(?:[ -]free|\s+allerg(?:y|ies)|\s+(?:mat (?:dalna|daalna|add)|ke without|no(?: chahiye)?|se allergy|avoid))\b`,
     "g",
   );
   const food = t.replace(named, (clause) => {
@@ -88,8 +63,19 @@ export function constraints(text: string, p: Profile) {
       avoid.add(match[0].replace(/s$/, ""));
     return "";
   });
+  const uncertain =
+    /\b(?:allerg\w*|without|exclude|avoid|nuts?|mat|unsure|maybe|not sure|not allergic|no (?:soy|egg|dairy|peanut))\b/.test(
+      food,
+    ) ||
+    /\b(?:not allergic|no allergy|not without|no need to avoid|allow|include)\b/.test(
+      t,
+    ) ||
+    (/\bnonveg\b/.test(t) && diet !== "nonveg") ||
+    [...avoid].some((a) => new RegExp("\\b" + a + "\\b").test(food));
   const words = dishWords(food);
-  const dessert = /\b(?:desserts?|sweets?|mithais?)\b(?![ -]+corn\b)/.test(food);
+  const dessert = /\b(?:desserts?|sweets?|mithais?)\b(?![ -]+corn\b)/.test(
+    food,
+  );
   const mild = /\b(?:mild|less spicy|not (?:too )?spicy|non[ -]?spicy)\b/.test(
     t,
   );
@@ -97,6 +83,11 @@ export function constraints(text: string, p: Profile) {
   function safe(d: Dish) {
     return (
       d.eligible &&
+      !uncertain &&
+      Number.isInteger(qty) &&
+      qty >= 1 &&
+      qty <= 99 &&
+      Array.isArray(d.allergens) &&
       d.price * qty <= budget &&
       d.eta_minutes <= eta &&
       (diet === "nonveg" ||
@@ -115,5 +106,21 @@ export function constraints(text: string, p: Profile) {
       (!dessert || dessertName.test(d.name))
     );
   }
-  return { budget, eta, qty, diet, avoid, words, dessert, safe, matches };
+  return {
+    t,
+    restaurant,
+    count,
+    uncertain,
+    mild,
+    spicy,
+    budget,
+    eta,
+    qty,
+    diet,
+    avoid,
+    words,
+    dessert,
+    safe,
+    matches,
+  };
 }
