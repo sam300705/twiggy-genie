@@ -2,7 +2,7 @@ import type { Profile } from "../../shared/contracts/index.js";
 import { type Identity, lock } from "../auth/index.js";
 import { tx } from "../db/index.js";
 import { constraints } from "./plan.js";
-import { applyLimits, type Limits } from "../commerce/limits.js";
+import { applyLimits, searchContext, type Limits } from "../commerce/limits.js";
 import { isDeepStrictEqual } from "node:util";
 
 // Parse only the customer's words. Don't copy account defaults into temporary settings.
@@ -50,6 +50,6 @@ export async function sessionProfile(
         [user.owner],
       );
     }
-    return applyLimits(account.profile, next);
+    return searchContext({ ...account, limits: next }).effective;
   });
 }

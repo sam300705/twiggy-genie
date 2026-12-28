@@ -5,6 +5,16 @@ export interface Profile {
   allergens: string[];
   budget?: number | null;
 }
+export type SearchLimits = Partial<
+  Pick<Profile, "diet" | "budget" | "allergens">
+>;
+export interface SearchContext {
+  profile: Profile;
+  temporary: SearchLimits;
+  cart_budget: number | null;
+  effective: Profile;
+  cart_revision: number;
+}
 export interface Address {
   id: string;
   label: string;

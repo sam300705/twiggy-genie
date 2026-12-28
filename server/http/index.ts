@@ -17,6 +17,7 @@ import {
 } from "../auth/index.js";
 import { pool, tx } from "../db/index.js";
 import { call, orders } from "../commerce/index.js";
+import { searchContext } from "../commerce/limits.js";
 import { mcp } from "../mcp/index.js";
 import type { Tools } from "../../shared/contracts/index.js";
 const auth = (req: Request) => authenticate(req.get("authorization"));
@@ -85,6 +86,10 @@ export async function createApp(): Promise<Express> {
         res.json(await issue(mode, req.body));
       },
     );
+  api.get("/search-context", async (req, res) => {
+    const user = await auth(req);
+    res.json(await tx(async (db) => searchContext(await lock(db, user))));
+  });
   api.post("/auth/logout", async (req, res) => {
     const { owner, key } = await auth(req);
     await pool.query("delete from sessions where digest=$1 and owner=$2", [
