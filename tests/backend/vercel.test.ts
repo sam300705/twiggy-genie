@@ -1,3 +1,6 @@
+import type { Events, Line } from "../../shared/contracts/index.js";
+import { stream } from "../../web/src/api.js";
+import { recommendations } from "../../web/src/Recommendations.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
@@ -293,4 +296,193 @@ it.each([
   expect((await call("add_to_cart", edit)).structuredContent).toMatchObject({
     revision: 1,
   });
+}, 15000);
+// Run language journeys against the bundled route and its real MCP server.
+async function nearby() {
+  const token=await issue();
+  const response=await fetch(origin+"/api/addresses",{
+    method:"POST",
+    headers:{authorization:"Bearer "+token,"content-type":"application/json"},
+    body:JSON.stringify({label:"Simulated demo",city:profile.city,lat:12.95113,lng:77.65974}),
+  });
+  expect(response.status).toBe(200);
+  return journey(token);
+}
+
+function journey(token: string) {
+  const headers = {
+    authorization: "Bearer " + token,
+    "content-type": "application/json",
+  };
+  async function get(path: string) {
+    const response = await fetch(origin + "/api/" + path, { headers });
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+  async function chat(message: string) {
+    const response = await fetch(origin + "/api/chat", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ message }),
+    });
+    expect(response.status).toBe(200);
+    let text = "";
+    const tools: string[] = [];
+    let review = false;
+    await stream(response.body!, (event, value) => {
+      expect(["error", "order_updated"]).not.toContain(event);
+      if (event === "text") text += (value as Events["text"]).text;
+      if (event === "review_required") review = true;
+      if (event === "tool_started")
+        tools.push((value as Events["tool_started"]).name);
+      if (event === "done") expect(value).toEqual({ mode: "limited" });
+    });
+    expect(tools).not.toContain("place_order");
+    expect(tools.length).toBeLessThanOrEqual(10);
+    return { text, review, tools, ...recommendations(text) };
+  }
+  async function check(revision = 0, id?: string, quantity = 1) {
+    const cart = await get("cart");
+    expect(cart.revision).toBe(revision);
+    expect(cart.items.map((i: Line) => [i.dish_id, i.quantity])).toEqual(
+      id ? [[id, quantity]] : [],
+    );
+    expect((await get("orders")).orders).toHaveLength(0);
+    return cart;
+  }
+  return { chat, check, context: () => get("search-context") };
+}
+
+it("continues English rice in Hindi across process restart and keeps the exclusions", async () => {
+  const user = journey(await issue(["peanut"]));
+  await user.chat("rice under 300 without soy");
+  await stop();
+  await start();
+  const { cards, text } = await user.chat("और सस्ता दिखाओ");
+  expect(cards.length).toBeGreaterThan(1);
+  const prices = cards.map((d) => Number(d.price.slice(1)));
+  expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  for (const d of cards) {
+    expect(d.name).toMatch(/rice/i);
+    expect(d.avoid).not.toMatch(/soy|peanut/);
+    expect(Number(d.price.slice(1))).toBeLessThanOrEqual(300);
+  }
+  expect(text).toContain("rating");
+  expect((await user.context()).effective).toMatchObject({
+    budget: 300,
+    allergens: ["peanut", "soy"],
+  });
+  await user.chat("दूसरा जोड़ो");
+  await user.check(1, cards[1].id);
+}, 20000);
+
+it("carries Hinglish servings, restaurant and ETA into faster and same-store follow-ups", async () => {
+  const user = await nearby();
+  await user.chat("do chawal at Royal Co 19 35 minute mein");
+  const { cards } = await user.chat("faster from the same restaurant");
+  expect(cards.map((d) => d.id)).toEqual(["D0459", "D0453"]);
+  expect(cards.map((d) => d.quantity)).toEqual([2, 2]);
+  expect((await user.chat("add second one")).review).toBe(true);
+  await user.chat("yes");
+  await user.chat("हाँ confirm");
+  await user.check(2, "D0453", 2);
+}, 15000);
+
+it("never reindexes a stale ordinal or accepts an old ID after a tighter budget", async () => {
+  const user = journey(await issue());
+  const initial = await user.chat("rice at Royal Co 19");
+  expect(initial.cards[0].id).toBe("D0455");
+  const cheaper = await user.chat("₹250");
+  expect(cheaper.cards.map((d) => d.id)).toEqual(["D0453", "D0459"]);
+  await user.chat("add first one");
+  await user.chat("add D0455");
+  await user.check();
+  await user.chat("add D0459");
+  await user.check(1, "D0459");
+}, 15000);
+
+it("keeps soy private, rejects a stale ordinal and lets only explicit reset recover", async () => {
+  const a = journey(await issue(["peanut"])),
+    b = journey(await issue(["peanut"]));
+  await a.chat("rice at Royal Co 19");
+  await b.chat("rice at Royal Co 19");
+  const result = await a.chat("सोया के बिना");
+  expect(result.cards).toHaveLength(0);
+  expect(result.text).toContain("soy");
+  await a.chat("dusra add karo");
+  await a.check();
+  await b.chat("add first");
+  await b.check(1, "D0455");
+  expect((await b.context()).temporary).toEqual({});
+  await a.chat("reset search");
+  await a.chat("add D0452");
+  await a.check();
+  expect((await a.context()).effective.allergens).toEqual(["peanut"]);
+  await a.chat("rice at Royal Co 19");
+  await a.chat("add D०४५२");
+  await a.check(1, "D0452");
+}, 20000);
+
+it("asks before recovery with a cart and preserves the active checkout cap", async () => {
+  const token = await issue();
+  const user = journey(token);
+  await user.chat("rice at Royal Co 19 under 350");
+  await user.chat("add D0452");
+  const call = await connect(token);
+  expect((await call("preview_order", {budget:300})).isError).not.toBe(true);
+  const before = await user.check(1, "D0452");
+  const empty = await user.chat("less spicy");
+  expect(empty.cards).toHaveLength(0);
+  expect(empty.text).toMatch(/mild.*\?/s);
+  await user.chat("switch to second");
+  await user.chat("reset search");
+  expect(await user.check(1, "D0452")).toEqual(before);
+  expect(await user.context()).toMatchObject({
+    temporary: {},
+    cart_budget: 300,
+  });
+}, 15000);
+
+it("requires unambiguous references, preserves focus for explicit replacements and rejects assent", async () => {
+  const user = await nearby();
+  await user.chat("spicy rice at Royal Co 19 within 25 minutes");
+  for (const command of [
+    "add D04520",
+    "add second or first",
+    "add D0452 D0459",
+    "add 1.5 D0452",
+    "add 0 D0452",
+    "add 100 D0452",
+    "add second D0452",
+    "replace D0452",
+    "second one",
+    "add D0452 if available",
+  ]) {
+    expect((await user.chat(command)).review).toBe(false);
+  }
+  await user.check(1);
+  await user.chat("add the milder one");
+  await user.check(2, "D0452");
+  await user.chat("do kar do");
+  await user.check(2, "D0452");
+  await user.chat("switch to two Specials");
+  await user.chat("ok, place order");
+  await user.check(3, "D0459", 2);
+}, 20000);
+
+it("distinguishes a quantity refinement from a new meal and clears a stale display on external edits", async () => {
+  const token = await issue();
+  const user = journey(token);
+  await user.chat("chawal at Royal Co 19");
+  const pair = await user.chat("दो प्लेट");
+  expect(pair.cards.map((d) => d.quantity)).toEqual([2, 2]);
+  const next = await user.chat("masala dosa");
+  expect(next.cards.length).toBeGreaterThan(0);
+  expect(
+    next.cards.every((d) => /masala dosa/i.test(d.name) && d.quantity === 1),
+  ).toBe(true);
+  const call = await connect(token);
+  await call("add_to_cart", { dish_id: "D0452", quantity: 1 });
+  await user.chat("add second");
+  await user.check(1, "D0452");
 }, 15000);
