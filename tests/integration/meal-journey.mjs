@@ -1,4 +1,5 @@
 // Exercise the actual Vercel bundle with its own loopback-only schema. No mocked suggestions.
+import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -160,10 +161,34 @@ try {
     await expect(add).toBeEnabled();
     return event.meals[0];
   }
+  const violations = [];
+  async function scan(screen) {
+    const findings = await page.evaluate(async () => {
+      const result = await window.axe.run(document, {
+        runOnly: {
+          type: "tag",
+          values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+        },
+      });
+      // Keep only selectors and rule IDs, never user content or credentials.
+      return result.violations.map(({ id, nodes }) => ({
+        id,
+        targets: nodes.map((n) => n.target),
+      }));
+    });
+    console.log("axe", screen, JSON.stringify(findings));
+    violations.push(...findings);
+  }
   await page.goto(origin);
+  await page.addScriptTag({
+    path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  });
+  await button("Explore demo").waitFor();
+  await scan("home");
   await login();
   const saved = await get("profile");
   await plan();
+  await scan("meal options");
   assert.equal(await send("बिना सोया"), null);
   await expect(add).toHaveCount(0);
   assert.equal(await send("aur sasta"), null);
@@ -253,14 +278,54 @@ try {
   await button(/Review order/).click();
   await ready();
   assert.equal((await get("orders")).orders.length, 0);
+  await scan("review");
   await button(new RegExp("Confirm ₹" + cart.total)).click();
   await ready();
   await expect(dialog).toContainText("PLACED");
+  assert.equal((await get("orders")).orders.length, 1);
+  await expect(dialog).toContainText("Simulated delivery");
+  await expect(dialog.locator('[aria-current="step"]')).toContainText("Placed");
+  await scan("tracking");
+  const refreshOrders = button("Refresh orders");
+  const cancelOrder = button("Cancel order");
+  const edits = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") edits.push(new URL(request.url()).pathname);
+  });
+  await page.route(
+    "**/api/orders",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "UNAVAILABLE", message: "Retry" } },
+      }),
+    { times: 1 },
+  );
+  await refreshOrders.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("Updates unavailable");
+  await expect(cancelOrder).toHaveCount(0);
+  await refreshOrders.click();
+  await expect(cancelOrder).toBeVisible();
+  await expect(refreshOrders).toBeFocused();
+  page.once("dialog", (d) => d.dismiss());
+  await cancelOrder.click();
+  assert.deepEqual(edits, []);
   assert.equal((await get("orders")).orders.length, 1);
   page.once("dialog", (d) => d.accept());
   await button("Cancel order").click();
   await ready();
   await expect(dialog).toContainText("CANCELLED");
+  await refreshOrders.click();
+  await ready();
+  await expect(cancelOrder).toHaveCount(0);
+  await scan("cancelled");
+  await expect(dialog.locator('[aria-current="step"]')).toHaveCount(0);
+  assert.equal(edits.length, 1);
+  assert.match(edits[0], /^\/api\/orders\/[^/]+\/cancel$/);
+  console.log(
+    "PASS order refresh, failed read, keyboard recovery, dismissal and one cancellation",
+  );
   await page.keyboard.press("Escape");
   await button("Profile").click();
   await button("Sign out").click();
@@ -269,6 +334,7 @@ try {
   assert.equal((await get("cart")).items.length, 0);
   await expect(add).toHaveCount(0);
   assert.deepEqual(errors, []);
+  assert.deepEqual(violations, []);
   console.log(
     "PASS nonempty cart, no bare approval, review, explicit checkout, cancellation and re-login",
   );
