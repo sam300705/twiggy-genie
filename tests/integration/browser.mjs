@@ -26,6 +26,9 @@ try {
     await page.getByLabel("Latitude").fill("12.95113");
     await page.getByLabel("Longitude").fill("77.65974");
     await page.getByText("Save changes").click();
+    // The address dialog keeps the composer inert until the save finishes.
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page.locator("main")).toHaveAttribute("aria-busy", "false");
     const input = page.getByLabel("Message Genie");
     const send = async (text) => {
       await input.fill(text);
