@@ -196,14 +196,7 @@ async function execute(
   raw: unknown,
   nonce: string,
 ) {
-  const p = searchContext(u).effective;
-  const addresses = [
-    ...u.addresses.filter((a) => a.city === p.city),
-    simulated(p.city),
-  ];
-  let address: Address = addresses[0];
-  if (name === "search_restaurants" || name === "get_menu")
-    return discover(db, p, address, inputs[name].parse(raw));
+  // Malformed current preferences must not prevent cancelling an existing order.
   if (name === "track_order" || name === "cancel_order")
     return (
       await orders(
@@ -213,6 +206,14 @@ async function execute(
         name === "cancel_order",
       )
     )[0];
+  const p = searchContext(u).effective;
+  const addresses = [
+    ...u.addresses.filter((a) => a.city === p.city),
+    simulated(p.city),
+  ];
+  let address: Address = addresses[0];
+  if (name === "search_restaurants" || name === "get_menu")
+    return discover(db, p, address, inputs[name].parse(raw));
   let revision = u.revision;
   const lines = new Map<string, number>(
     (

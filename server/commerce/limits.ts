@@ -3,8 +3,22 @@ import type {
   SearchLimits,
   SearchContext,
 } from "../../shared/contracts/index.js";
+import { allergens, diet, fail } from "../auth/index.js";
 export type Limits = SearchLimits;
 export function applyLimits(profile: Profile, limits: Limits): Profile {
+  // Database JSON can predate the current schema. Validate before merging
+  // so a null or malformed exclusion list cannot silently drop a restriction.
+  if (
+    !allergens.safeParse(profile?.allergens).success ||
+    !diet.safeParse(profile?.diet).success ||
+    !limits ||
+    typeof limits !== "object" ||
+    Array.isArray(limits) ||
+    (limits.allergens !== undefined &&
+      !allergens.safeParse(limits.allergens).success) ||
+    (limits.diet !== undefined && !diet.safeParse(limits.diet).success)
+  )
+    fail("UNKNOWN_SAFETY", "Check your dietary and allergy settings");
   const diets = [profile.diet, limits.diet];
   return {
     ...profile,

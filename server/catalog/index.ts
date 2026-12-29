@@ -1,3 +1,8 @@
+import {
+  normalizeSearch as normalize,
+  dessertName,
+  dishTerms,
+} from "./foods.js";
 import type {
   Address,
   Dish,
@@ -6,7 +11,7 @@ import type {
   Search,
 } from "../../shared/contracts/index.js";
 import type { PoolClient } from "pg";
-import { fail, allergens } from "../auth/index.js";
+import { fail, allergens, diet } from "../auth/index.js";
 const centers: Record<string, [number, number]> = {
   Bengaluru: [12.9716, 77.5946],
   Mumbai: [19.076, 72.8777],
@@ -54,6 +59,11 @@ export function assess(
   if (r.city !== a.city || r.city !== p.city) reasons.push("CITY_CONFLICT");
   if (
     !allergens.safeParse(d.allergens).success ||
+    new Set(d.allergens).size !== d.allergens.length ||
+    !allergens.safeParse(p.allergens).success ||
+    !diet.safeParse(p.diet).success ||
+    (q.allergens !== undefined && !allergens.safeParse(q.allergens).success) ||
+    (q.diet !== undefined && !diet.safeParse(q.diet).success) ||
     !["egg", "veg", "nonveg"].includes(d.veg_type) ||
     typeof d.jain_friendly !== "boolean"
   )
@@ -87,15 +97,6 @@ export function assess(
     reasons,
   };
 }
-const normalize = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\b(biriyani|biryani)\b/g, "biryani")
-    .replace(/\bpanir\b/g, "paneer")
-    .replace(/\bdosa(i)?\b/g, "dosa")
-    .replace(/\bschez(u)?an\b/g, "schezwan");
 export async function catalog(
   db: PoolClient,
   city: string | null,
@@ -124,6 +125,17 @@ export async function discover(
   if (q.restaurant_id && !rows.length)
     fail("NO_MATCH", "Unknown restaurant", 404);
   const query = normalize(q.query || "");
+  // Never turn a non-empty unrecognized query into an unfiltered listing.
+  if (q.query && !query)
+    return q.restaurant_id
+      ? { dishes: [] }
+      : { restaurants: [], next_cursor: null };
+  const terms = query.split(" ");
+  // A dish search for dosa should not match every item from Dosa House.
+  // A named venue or cuisine remains searchable in its own right.
+  const foodOnly = terms.every(
+    (t) => dishTerms.has(t) || t === "dessert" || t === "veg" || t === "peanut",
+  );
   const groups = new Map<string, Restaurant>();
   // Check the open catalog independently of eligibility, paging and search
   // terms. An empty filtered page alone is never evidence of a missing cuisine.
@@ -148,6 +160,9 @@ export async function discover(
     a.id.localeCompare(b.id);
   for (const { r, d } of rows) {
     const item = assess(d, r, p, a, q);
+    // A menu can include ineligible dishes, but never emit invalid metadata
+    // or turn missing labels into an apparently valid empty declaration.
+    if (item.reasons.includes("UNKNOWN_SAFETY")) continue;
     if (
       (q.city && q.city !== r.city) ||
       (q.cuisine && !normalize(r.cuisine).includes(normalize(q.cuisine))) ||
@@ -166,7 +181,16 @@ export async function discover(
       d.id.toLowerCase(),
       r.id.toLowerCase(),
     ].join(" ");
-    if (!query.split(" ").every((word) => hay.includes(word))) continue;
+    if (
+      !terms.every((word) => {
+        if (word === "dessert") return dessertName.test(d.name);
+        if (/^[dr]\d+$/.test(word))
+          return word === d.id.toLowerCase() || word === r.id.toLowerCase();
+        if (foodOnly) return name.split(" ").includes(word);
+        return hay.includes(word);
+      })
+    )
+      continue;
     if (!q.restaurant_id && !item.eligible) {
       if (
         item.reasons.length === 1 &&

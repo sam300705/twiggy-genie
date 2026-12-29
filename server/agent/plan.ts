@@ -1,17 +1,7 @@
+import { dessertName, dishTerms } from "../catalog/foods.js";
 import type { Meal } from "./intent.js";
 import { interpret, servings } from "./language.js";
 import type { Dish, Profile } from "../../shared/contracts/index.js";
-
-// Keep dish descriptors separate from restaurant names and preference clauses.
-const dishTerms = new Set(
-  `chicken paneer biryani egg fried rice prawn curry dosa pizza burger special
-   idli dal naan pasta thali mutton fish crab chilli manchurian schezwan hakka
-   noodles masala butter chettinad lemon jeera tikka salad upma sambar vada
-   bhaji chaat roll khichdi quinoa chole paratha jamun rasmalai custard brownie
-   chikki chocolate gulab fruit corn regular combo large`.split(/\s+/),
-);
-const dessertName =
-  /^(?:gulab jamun|rasmalai|fruit custard|chocolate brownie|peanut chikki)(?: \((?:regular|large|combo|special)\))?$/i;
 
 function dishWords(food: string) {
   const tokens =
@@ -111,7 +101,12 @@ export function constraints(text: string, p: Profile, meal?: Meal) {
   function matches(d: Dish) {
     return (
       safe(d) &&
-      words.every((w) => d.name.toLowerCase().includes(w)) &&
+      words.every((w) =>
+        d.name
+          .toLowerCase()
+          .split(/[^a-z]+/)
+          .includes(w),
+      ) &&
       (!spicy || d.spice_level >= 3) &&
       (!mild || d.spice_level <= 2) &&
       (!dessert || dessertName.test(d.name))
