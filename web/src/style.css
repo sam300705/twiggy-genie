@@ -940,3 +940,104 @@ dialog[aria-label="Compare meals"] {
   outline-offset: 0;
   scroll-margin-top: 12px;
 }
+
+.reviewSummary,
+.orderCard {
+  font-variant-numeric: tabular-nums;
+}
+.reviewSummary {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.orderHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.orderHeading strong {
+  font-size: 1.45rem;
+}
+.reviewSummary p {
+  margin-bottom: 0;
+}
+.reviewStatus {
+  font-weight: 650;
+  color: var(--ink);
+}
+dialog[aria-label="Review order"] {
+  scroll-padding-block: 16px 96px;
+}
+dialog[aria-label="Review order"] [role="timer"] {
+  font-variant-numeric: tabular-nums;
+}
+.orderCard h3 {
+  letter-spacing: 0;
+  font-size: 1.125rem;
+}
+.simTag {
+  background: #e1f1eb;
+  color: #115e59;
+  border-radius: 100px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.orderSteps {
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--paper);
+}
+.orderSteps li {
+  padding: 6px 8px;
+  font-size: 14px;
+  gap: 8px;
+  border-radius: 10px;
+}
+.orderSteps li > span,
+.orderSteps svg {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: white;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.orderSteps .passed svg,
+.orderSteps [aria-current] span {
+  background: #0f665e;
+  color: white;
+  padding: 3px;
+  border: 0;
+}
+.orderSteps [aria-current] {
+  background: #e1f1eb;
+  color: #115e59;
+}
+.orderSteps strong,
+.orderSteps small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.cancelBox {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+}
+.cancelBox button {
+  color: #9c2911;
+}
+.orderHeading [aria-disabled="true"],
+.cancelBox [aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.7;
+}

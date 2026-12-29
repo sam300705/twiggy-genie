@@ -46,7 +46,7 @@ import {
   Suggestions,
   Destination,
 } from "./ui.js";
-import { Basket, Venue, DishCard, Checkout, Receipt } from "./Commerce.js";
+import { Basket, Venue, DishCard, Checkout, Orders } from "./Commerce.js";
 
 type Turn = {
   interrupted?: boolean;
@@ -74,6 +74,7 @@ export function Shop({
   const [cart, setCart] = useState<Cart>();
   const [previous, remember] = useState<Cart>();
   const [uncertain, checkOrders] = useState(false);
+  const [ordersChecked, checked] = useState<Date>();
   const [orders, history] = useState<Order[]>([]);
   const [review, preview] = useState<Review>();
   const [chatReview, source] = useState(false);
@@ -233,6 +234,7 @@ export function Shop({
     ]);
     commit(c);
     history(h.orders);
+    checked(new Date());
     checkOrders(false);
   }
   async function boot() {
@@ -258,16 +260,21 @@ export function Shop({
       )
         run(sync, false, "poll");
     }
-    const id = setInterval(() => {
-      if (orders.some((o) => !["CANCELLED", "DELIVERED"].includes(o.status)))
-        refresh();
-    }, 5000);
+    // Only refresh active deliveries while visible. Preserve recovery errors
+    // until the user explicitly retries. Never replay a cancellation.
+    const tracking =
+      panel === "Orders" &&
+      !error &&
+      !uncertain &&
+      orders.some((o) => !["CANCELLED", "DELIVERED"].includes(o.status));
+    const id = tracking ? setInterval(refresh, 5000) : undefined;
+    if (panel === "Orders" && !tracking) return;
     window.addEventListener("focus", refresh);
     return () => {
       clearInterval(id);
       window.removeEventListener("focus", refresh);
     };
-  }, [orders]);
+  }, [orders, panel, error, uncertain]);
   useEffect(() => {
     if (turns.length && !browse) {
       const area = bottom.current?.parentElement;
@@ -974,7 +981,7 @@ export function Shop({
               before trying again.
             </p>
           )}
-          <div inert={busy}>
+          <div inert={busy && panel !== "Orders"}>
             {panel === "Plan a meal" && <MealPrompts draft={fromPanel} />}
             {panel === "Voice draft" && (
               <Voice draft={fromPanel} cancel={() => open("")} />
@@ -1005,31 +1012,29 @@ export function Shop({
               ))}
             {panel === "Cart" && basket}
             {panel === "Connect MCP" && <Connect />}
-            {panel === "Orders" &&
-              (orders.length ? (
-                orders.map((o) => (
-                  <Receipt
-                    key={o.order_id}
-                    o={o}
-                    cancel={() => {
-                      if (confirm("Cancel order " + o.order_id + "?"))
-                        run(async () => {
-                          await api.json(
-                            "orders/" +
-                              encodeURIComponent(o.order_id) +
-                              "/cancel",
-                            {},
-                          );
-                          await sync();
-                        }, true);
-                    }}
-                  />
-                ))
-              ) : busy ? (
-                <p role="status">Loading orders…</p>
-              ) : (
-                !error && <p>No orders yet.</p>
-              ))}
+            {panel === "Orders" && (
+              <Orders
+                orders={orders}
+                checked={ordersChecked}
+                busy={busy}
+                failed={!!error}
+                refresh={() => run(sync, false, "poll")}
+                cancel={(o) =>
+                  run(async () => {
+                    const result = await api.json<Tools["cancel_order"][1]>(
+                      "orders/" + encodeURIComponent(o.order_id) + "/cancel",
+                      {},
+                    );
+                    history((rows) =>
+                      rows.map((row) =>
+                        row.order_id === result.order_id ? result : row,
+                      ),
+                    );
+                    await sync();
+                  }, true)
+                }
+              />
+            )}
             {panel === "Review order" &&
               (review && cart ? (
                 <Checkout

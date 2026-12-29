@@ -7,15 +7,32 @@ import type {
   Profile,
   Review,
 } from "../../shared/contracts/index.js";
-import { useState, useEffect } from "react";
-import { Minus, Plus, ShoppingBag, Check, Clock, Star } from "lucide-react";
+import { useState, useEffect, useId, useRef } from "react";
+import {
+  Minus,
+  Plus,
+  ShoppingBag,
+  Check,
+  Clock,
+  Star,
+  RefreshCw,
+  MapPin,
+} from "lucide-react";
 import { validReview } from "./api.js";
 
 export type Change = (edit: Edit) => void;
 const count = (c: Cart) => c.items.reduce((n, i) => n + i.quantity, 0);
 const balance = (c: Cart) =>
   c.remaining_budget == null ? "No cap" : "₹" + c.remaining_budget + " left";
-export function Bill({ c, edit }: { c: Cart; edit?: Change }) {
+export function Bill({
+  c,
+  edit,
+  receipt = false,
+}: {
+  c: Cart;
+  edit?: Change;
+  receipt?: boolean;
+}) {
   return (
     <>
       <b>{c.restaurant_id}</b>
@@ -28,7 +45,7 @@ export function Bill({ c, edit }: { c: Cart; edit?: Change }) {
               <b>
                 {l.quantity} × {l.name}
               </b>
-              ₹{l.price * l.quantity}
+              ₹{(Math.round(l.price * 100) * l.quantity) / 100}
             </div>
             <small>
               {l.dish_id} · ₹{l.price} each
@@ -58,13 +75,20 @@ export function Bill({ c, edit }: { c: Cart; edit?: Change }) {
       })}
       <div className="row">
         Subtotal{" "}
-        <span>₹{c.items.reduce((n, l) => n + l.quantity * l.price, 0)}</span>
+        <span>
+          ₹
+          {c.items.reduce(
+            (n, l) => n + l.quantity * Math.round(l.price * 100),
+            0,
+          ) / 100}
+        </span>
       </div>
       <h3 className="row">
         Total <span>₹{c.total}</span>
       </h3>
       <p>
-        {balance(c)} · {c.eta_minutes} min ETA
+        {receipt ? "Estimate at checkout" : balance(c)} · {c.eta_minutes} min
+        {!receipt && " ETA"}
       </p>
     </>
   );
@@ -288,6 +312,13 @@ export function Checkout({
 }) {
   const [now, tick] = useState(Date.now);
   const valid = validReview(r, c.revision, now);
+  const description = useId();
+  const destination = useId();
+  const retry = useRef<HTMLButtonElement>(null);
+  const actionFocused = useRef(false);
+  useEffect(() => {
+    if (!valid && actionFocused.current) retry.current?.focus();
+  }, [valid]);
   const first = r.steps === 2 && r.step === 1;
   useEffect(() => {
     if (!valid) return;
@@ -296,33 +327,64 @@ export function Checkout({
   }, [valid]);
   return (
     <>
-      <b>
-        Approval {r.step} of {r.steps}
-      </b>
-      <p>
-        {r.address.label}, {r.address.city} · {r.address.lat}, {r.address.lng}
-      </p>
+      <div className="reviewSummary">
+        <div className="orderHeading">
+          <b>
+            Approval {r.step} of {r.steps}
+          </b>
+          <strong>₹{r.total}</strong>
+        </div>
+        <p id={destination}>
+          <MapPin aria-hidden="true" /> Simulated delivery to{" "}
+          <b>
+            {r.address.label}, {r.address.city}
+          </b>
+          <br />
+          <small>
+            {r.address.lat}, {r.address.lng}
+          </small>
+        </p>
+      </div>
       <Bill c={r} />
       <p>
         Verify allergies with the restaurant.{" "}
         {r.steps === 2 ? "Two approvals required above ₹2,000." : ""}
       </p>
-      <p role="status">
+      <p
+        role="status"
+        id={description}
+        aria-atomic="true"
+        className="reviewStatus"
+      >
         {!valid
           ? "Review expired or changed. Refresh and check the new bill before approving."
           : first
             ? "Step 1 only reviews the amount. Step 2 places the order."
-            : "This confirmation places your order."}
+            : "This confirmation places your order. No real payment or delivery."}
       </p>
       {valid ? (
         <>
           <p role="timer" aria-live="off">
             Review expires in{" "}
-            {Math.ceil((Date.parse(r.expires_at) - now) / 1000)}s
+            {Math.max(0, Math.ceil((Date.parse(r.expires_at) - now) / 1000))}s
+            {" · "}
+            <time dateTime={r.expires_at}>
+              {new Date(r.expires_at).toLocaleTimeString()}
+            </time>
           </p>
           <button
             className="primary wide sticky"
-            onClick={approve}
+            aria-describedby={destination + " " + description}
+            onFocus={() => {
+              actionFocused.current = true;
+            }}
+            onBlur={() => {
+              actionFocused.current = false;
+            }}
+            onClick={() => {
+              if (validReview(r, c.revision)) approve();
+              else tick(Date.now());
+            }}
             onKeyDown={(e) => {
               if (e.repeat && e.key === "Enter") e.preventDefault();
             }}
@@ -336,52 +398,206 @@ export function Checkout({
           </button>
         </>
       ) : (
-        <button className="primary wide" onClick={refresh}>
+        <button ref={retry} className="primary wide" onClick={refresh}>
           Refresh review
         </button>
       )}
     </>
   );
 }
-const statuses = [
-  "PLACED",
-  "ACCEPTED",
-  "PREPARING",
-  "OUT_FOR_DELIVERY",
-  "DELIVERED",
-];
-export function Receipt({ o, cancel }: { o: Order; cancel: () => void }) {
-  const step = statuses.indexOf(o.status);
+
+const stages = [
+  ["PLACED", "Placed"],
+  ["ACCEPTED", "Accepted"],
+  ["PREPARING", "Preparing"],
+  ["OUT_FOR_DELIVERY", "Out for delivery"],
+  ["DELIVERED", "Delivered"],
+] as const;
+
+export function Orders({
+  orders,
+  busy,
+  failed,
+  checked,
+  refresh,
+  cancel,
+}: {
+  orders: Order[];
+  busy: boolean;
+  failed: boolean;
+  checked?: Date;
+  refresh: () => void;
+  cancel: (o: Order) => void;
+}) {
   return (
-    <article>
+    <>
+      <div className="orderHeading">
+        <b className="simTag">Simulated delivery</b>
+        <button
+          className="outline"
+          aria-disabled={busy}
+          onKeyDown={(e) => {
+            if (e.repeat && e.key === "Enter") e.preventDefault();
+          }}
+          onClick={() => {
+            if (!busy) refresh();
+          }}
+        >
+          <RefreshCw aria-hidden="true" /> Refresh orders
+        </button>
+      </div>
+      {failed ? (
+        <p>
+          Updates unavailable. Refresh orders before relying on earlier details.
+        </p>
+      ) : checked ? (
+        <small>
+          Last checked{" "}
+          <time dateTime={checked.toISOString()}>
+            {checked.toLocaleTimeString()}
+          </time>
+        </small>
+      ) : null}
+      {orders.length ? (
+        orders.map((o) => (
+          <Receipt
+            key={o.order_id}
+            o={o}
+            busy={busy}
+            failed={failed}
+            cancel={() => cancel(o)}
+          />
+        ))
+      ) : busy ? (
+        <p role="status">Loading orders…</p>
+      ) : (
+        !failed && <p>No orders yet.</p>
+      )}
+    </>
+  );
+}
+
+export function Receipt({
+  o,
+  cancel,
+  busy = false,
+  failed = false,
+}: {
+  o: Order;
+  cancel: () => void;
+  busy?: boolean;
+  failed?: boolean;
+}) {
+  const step = stages.findIndex(([s]) => s === o.status);
+  const terminal = o.status === "DELIVERED" || o.status === "CANCELLED";
+  const eligible =
+    o.cancellable && (o.status === "PLACED" || o.status === "ACCEPTED");
+  const id = useId(),
+    eligibility = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const cancelFocused = useRef(false);
+  useEffect(() => {
+    if (cancelFocused.current && (!eligible || failed)) {
+      cancelFocused.current = false;
+      heading.current?.focus();
+    }
+  }, [eligible, failed]);
+  return (
+    <article className="orderCard" aria-labelledby={id}>
       <small>
-        {new Date(o.placed_at).toLocaleString()} · {o.order_id}
+        <time dateTime={o.placed_at}>
+          {new Date(o.placed_at).toLocaleString()}
+        </time>{" "}
+        · {o.restaurant_id}
       </small>
-      <h3>
+      <h3
+        ref={heading}
+        tabIndex={-1}
+        id={id}
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {o.status.replaceAll("_", " ")} · ₹{o.total}
       </h3>
+      <small>Order {o.order_id}</small>
       {step >= 0 && (
-        <ol>
-          {statuses.map((s, i) => (
-            <li key={s} aria-current={i === step ? "step" : undefined}>
-              {i <= step ? <Check /> : <Clock />}
-              {s.replaceAll("_", " ")}
-              {i === step + 1 ? " · Next" : ""}
+        <ol className="orderSteps" role="list" aria-label="Delivery progress">
+          {stages.map(([status, label], i) => (
+            <li
+              key={status}
+              aria-current={i === step ? "step" : undefined}
+              className={i < step ? "passed" : undefined}
+            >
+              {i < step ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <span aria-hidden="true">{i + 1}</span>
+              )}
+              {label}
+              {i === step && (
+                <strong>{terminal ? "Complete" : "Current"}</strong>
+              )}
+              {i === step + 1 && <small>Next</small>}
             </li>
           ))}
         </ol>
       )}
+      {o.status === "CANCELLED" ? (
+        <p>This simulated order was cancelled. Delivery stopped.</p>
+      ) : (
+        !terminal && (
+          <p>
+            <Clock aria-hidden="true" /> Original estimate: {o.eta_minutes} min
+            from placement.
+          </p>
+        )
+      )}
       <details>
         <summary>Receipt</summary>
-        <Bill c={o} />
+        <Bill c={o} receipt />
       </details>
-      {o.cancellable ? (
-        <button className="link" onClick={cancel}>
-          Cancel order
-        </button>
-      ) : (
-        <small>Cancellation unavailable</small>
-      )}
+      {!terminal &&
+        (failed ? (
+          <p>Refresh to check cancellation availability.</p>
+        ) : eligible ? (
+          <div className="cancelBox">
+            <small id={eligibility}>
+              Cancellation is available for the first minute while placed or
+              accepted. The server checks again when you confirm.
+            </small>
+            <button
+              className="outline wide"
+              aria-describedby={id + " " + eligibility}
+              aria-disabled={busy}
+              onFocus={() => {
+                cancelFocused.current = true;
+              }}
+              onBlur={() => {
+                cancelFocused.current = false;
+              }}
+              onKeyDown={(e) => {
+                if (e.repeat && e.key === "Enter") e.preventDefault();
+              }}
+              onClick={() => {
+                if (
+                  !busy &&
+                  confirm(
+                    "Cancel order " +
+                      o.order_id +
+                      " for ₹" +
+                      o.total +
+                      "? This cannot be undone.",
+                  )
+                )
+                  cancel();
+              }}
+            >
+              Cancel order
+            </button>
+          </div>
+        ) : (
+          <small>Cancellation unavailable at this stage.</small>
+        ))}
     </article>
   );
 }
