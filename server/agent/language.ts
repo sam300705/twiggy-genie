@@ -13,8 +13,6 @@ for (const group of [
   "veg शाकाहारी shakahari shaakahari vegetarian शाकाहार",
   "jain जैन",
   "nonveg मांसाहारी mansahari",
-  "egg अंडा अंडे अण्डा anda ande eggs",
-  "peanut peanuts groundnut groundnuts moongfali mungfali moongphali mungphali मूंगफली मूँगफली",
   "tree_nut almond almonds काजू kaju बादाम badam cashew cashews walnut walnuts",
   "dairy दूध doodh dudh milk डेयरी",
   "soy soya सोया सोय",

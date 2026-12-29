@@ -10,6 +10,8 @@ import type { Dish, Profile } from "../../shared/contracts/index.js";
 const cities = [...new Set(restaurants.map((r) => r.city))];
 const base = (name: string) => name.split(" (")[0];
 const aliases = [
+  ["अंडा", /\begg\b/i],
+  ["मूंगफली", /\bpeanut\b/i],
   ["डोसा", /\bdosa\b/i],
   ["पनीर", /\bpaneer\b/i],
   ["पानी पूरी", /^pani puri\b/i],
@@ -93,6 +95,9 @@ it("compares six-city search results to an independent inventory scan, before an
         }
       }
       const p: Profile = { city: "Bengaluru", diet: "nonveg", allergens: [] };
+      expect(
+        await discover(db, p, simulated(p.city), { cuisine: "!!!" }),
+      ).toMatchObject({ restaurants: [] });
       for (const query of ["!!!", "अज्ञात", "D045", "R01"]) {
         expect(
           await discover(db, p, simulated(p.city), { query }),

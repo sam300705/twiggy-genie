@@ -126,7 +126,8 @@ export async function discover(
     fail("NO_MATCH", "Unknown restaurant", 404);
   const query = normalize(q.query || "");
   // Never turn a non-empty unrecognized query into an unfiltered listing.
-  if (q.query && !query)
+  const requestedCuisine = normalize(q.cuisine ?? "");
+  if ((q.query && !query) || (q.cuisine && !requestedCuisine))
     return q.restaurant_id
       ? { dishes: [] }
       : { restaurants: [], next_cursor: null };
@@ -139,7 +140,6 @@ export async function discover(
   const groups = new Map<string, Restaurant>();
   // Check the open catalog independently of eligibility, paging and search
   // terms. An empty filtered page alone is never evidence of a missing cuisine.
-  const requestedCuisine = normalize(q.cuisine ?? "");
   const unavailable =
     !!requestedCuisine &&
     !rows.some(
@@ -165,7 +165,7 @@ export async function discover(
     if (item.reasons.includes("UNKNOWN_SAFETY")) continue;
     if (
       (q.city && q.city !== r.city) ||
-      (q.cuisine && !normalize(r.cuisine).includes(normalize(q.cuisine))) ||
+      (requestedCuisine && !normalize(r.cuisine).includes(requestedCuisine)) ||
       (q.price_band !== undefined && r.price_band !== q.price_band) ||
       r.rating < (q.min_rating ?? 0) ||
       item.eta_minutes > (q.max_eta ?? Infinity)

@@ -1,6 +1,8 @@
 // Curated, exact food tokens shared across chat and catalog discovery.
 // Never use synonyms for authorization, IDs, dietary labels or exclusions.
 export const foodAliases = [
+  "egg अंडा अंडे अण्डा anda ande eggs",
+  "peanut peanuts groundnut groundnuts moongfali mungfali moongphali mungphali मूंगफली मूँगफली",
   "rice चावल चावाल chawal chaawal chaval",
   "biryani बिरयानी बिरियानी biriyani biriani बिर्यानी biryanee",
   "dosa डोसा दोसा डोसे dosai dosha",
