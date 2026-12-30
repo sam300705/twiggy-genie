@@ -1,0 +1,22 @@
+name: Check Gemini in the deployed browser
+on:
+  workflow_dispatch:
+  push:
+    branches: [captain/helium-check]
+    paths: ['tests/integration/helium.mjs', '.github/workflows/helium.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic-search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/integration/helium.mjs
