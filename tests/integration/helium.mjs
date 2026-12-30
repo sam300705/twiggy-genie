@@ -27,12 +27,10 @@ try {
   await click("Send");
   const response = await reply;
   expect(response.status()).toBe(200);
-  const stream = await response.text();
   const label = page.getByRole("heading", {name:/Genie · (Gemini|Limited mode)/});
   await label.waitFor();
   console.log("Browser result", await label.innerText());
-  expect(stream.includes("event: error")).toBe(false);
-  expect(stream.includes('"mode":"gemini"')).toBe(true);
+  await expect(page.getByText(/Reply incomplete/)).toHaveCount(0);
   await expect(label).toContainText("Gemini");
 } finally {
   await browser.close();
